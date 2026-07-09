@@ -1,0 +1,548 @@
+<template>
+  <div class="menu-manager-container">
+    <!-- 顶部检索过滤区域 -->
+    <el-card class="filter-card" shadow="never">
+      <!-- 🎯 优化：通过 @submit.prevent 完美阻止单输入框回车触发表单默认提交导致页面重载刷新的经典Bug -->
+      <el-form :inline="true" :model="queryParams" ref="queryFormRef" class="filter-form" @submit.prevent>
+        <el-form-item label="菜单标题" prop="menuName">
+          <el-input
+              v-model="queryParams.menuName"
+              placeholder="请输入菜单标题"
+              clearable
+              style="width: 220px"
+              @keyup.enter="handleQuery"
+          />
+        </el-form-item>
+
+        <el-form-item label="显示状态" prop="status">
+          <el-select v-model="queryParams.status" placeholder="全部状态" clearable style="width: 140px">
+            <el-option label="显示" :value="0" />
+            <el-option label="隐藏" :value="1" />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item>
+          <el-button type="primary" :icon="Search" class="action-btn" @click="handleQuery">检索</el-button>
+          <el-button :icon="Refresh" class="action-btn" @click="resetQuery">重置</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <!-- 工具栏与树形数据表格 -->
+    <el-card class="table-card" shadow="never" style="margin-top: 16px">
+      <div class="table-toolbar">
+        <div class="left-btn-group">
+          <el-button
+              type="primary"
+              :icon="Plus"
+              class="publish-btn"
+              @click="handleAddMenu(null)"
+          >
+            新增根菜单
+          </el-button>
+          <el-button :icon="Sort" class="action-btn" @click="toggleExpandAll">
+            {{ isExpandAll ? '折叠全部' : '展开全部' }}
+          </el-button>
+        </div>
+        <div class="right-btn-group">
+          <el-button :icon="Refresh" circle @click="fetchMenuTree" />
+        </div>
+      </div>
+
+      <!-- 💡 树形表格核心：绑定 row-key="id" 即可支持 tb_menu 无限层级 Children 嵌套渲染 -->
+      <el-table
+          v-if="refreshTable"
+          v-loading="loading"
+          :data="menuTreeList"
+          row-key="id"
+          :default-expand-all="isExpandAll"
+          :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
+          style="width: 100%"
+          border
+      >
+        <el-table-column label="菜单标题 (左侧显示)" prop="title" min-width="160" :show-overflow-tooltip="true">
+          <template #default="{ row }">
+            <span style="font-weight: 500;">{{ row.title }}</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="图标" prop="icon" width="80" align="center">
+          <template #default="{ row }">
+            <el-icon v-if="row.icon" class="menu-table-icon">
+              <!-- 动态加载注册的 Element Plus 图标组件 -->
+              <component :is="row.icon" />
+            </el-icon>
+            <span v-else class="text-placeholder">-</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="路由 Name" prop="name" min-width="140" :show-overflow-tooltip="true">
+          <template #default="{ row }">
+            <span class="code-text select-all" v-if="row.name">{{ row.name }}</span>
+            <span v-else class="text-placeholder">-</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="路由路径 (Path)" prop="path" min-width="150" :show-overflow-tooltip="true">
+          <template #default="{ row }">
+            <span class="code-text" v-if="row.path">{{ row.path }}</span>
+            <span v-else class="text-placeholder">-</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="组件路径" prop="component" min-width="200" :show-overflow-tooltip="true">
+          <template #default="{ row }">
+            <span class="component-text" v-if="row.component">{{ row.component }}</span>
+            <span v-else class="text-placeholder">-</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="排序" prop="sortNum" width="80" align="center" />
+
+        <el-table-column label="菜单状态" prop="isHidden" width="100" align="center">
+          <template #default="{ row }">
+            <el-tag :type="row.isHidden === 0 ? 'success' : 'info'" size="small">
+              {{ row.isHidden === 0 ? '启用' : '禁用' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+
+        <!-- 动作操作栏 -->
+        <el-table-column label="操作" width="220" align="center" fixed="right">
+          <template #default="{ row }">
+            <el-button
+                type="primary"
+                link
+                :icon="Plus"
+                @click="handleAddMenu(row)"
+            >
+              新增子项
+            </el-button>
+            <el-button type="warning" link :icon="Edit" @click="handleEditMenu(row)">
+              编辑
+            </el-button>
+            <el-button type="danger" link :icon="Delete" @click="handleDeleteMenu(row)">
+              删除
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <!-- 菜单新增/编辑弹窗 -->
+    <el-dialog
+        v-model="dialogVisible"
+        :title="dialogTitle"
+        width="580px"
+        destroy-on-close
+        append-to-body
+        class="custom-dialog"
+    >
+      <el-form
+          ref="menuFormRef"
+          :model="menuForm"
+          :rules="menuRules"
+          label-width="110px"
+          label-position="right"
+      >
+        <el-row :gutter="15">
+          <!-- 上级菜单树型下拉选择 -->
+          <el-col :span="24">
+            <el-form-item label="上级菜单" prop="parentId">
+              <el-tree-select
+                  v-model="menuForm.parentId"
+                  :data="parentMenuOptions"
+                  :props="{ value: 'id', label: 'title', children: 'children' }"
+                  value-key="id"
+                  placeholder="选择上级菜单 (留空则默认为顶级菜单目录)"
+                  check-strictly
+                  clearable
+                  style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+
+          <!-- 菜单标题 (侧边栏文字) -->
+          <el-col :span="12">
+            <el-form-item label="菜单标题" prop="title">
+              <el-input v-model="menuForm.title" placeholder="如：文章列表" maxlength="50" />
+            </el-form-item>
+          </el-col>
+
+          <!-- 路由唯一 Name 属性 -->
+          <el-col :span="12">
+            <el-form-item label="路由 Name" prop="name">
+              <el-input v-model="menuForm.name" placeholder="前端路由name，如：ArticleList" />
+            </el-form-item>
+          </el-col>
+
+          <!-- 路由路径 (Path) -->
+          <el-col :span="12">
+            <el-form-item label="路由路径" prop="path">
+              <el-input v-model="menuForm.path" placeholder="如：/article/list" />
+            </el-form-item>
+          </el-col>
+
+          <!-- 物理页面组件路径 (Component) -->
+          <el-col :span="12">
+            <el-form-item label="组件物理路径" prop="component">
+              <el-input v-model="menuForm.component" placeholder="如：views/article/list" />
+            </el-form-item>
+          </el-col>
+
+          <!-- 排序权重数字 (越小越靠前) -->
+          <el-col :span="12">
+            <el-form-item label="显示排序" prop="sortNum">
+              <el-input-number v-model="menuForm.sortNum" :min="0" :max="9999" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+
+          <!-- 状态：是否在侧边栏显示 (is_hidden) -->
+          <el-col :span="12">
+            <el-form-item label="侧栏显示状态" prop="isHidden">
+              <el-radio-group v-model="menuForm.isHidden">
+                <el-radio :value="0">启用</el-radio>
+                <el-radio :value="1">隐藏/不显示</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+
+          <!-- 菜单图标选择 -->
+          <el-col :span="24">
+            <el-form-item label="菜单图标" prop="icon">
+              <el-select v-model="menuForm.icon" placeholder="请选择或输入 Element Plus 图标组件名" clearable filterable style="width: 100%">
+                <el-option
+                    v-for="item in iconOptions"
+                    :key="item"
+                    :label="item"
+                    :value="item"
+                >
+                  <div class="icon-option-item">
+                    <el-icon class="option-icon-preview"><component :is="item" /></el-icon>
+                    <span>{{ item }}</span>
+                  </div>
+                </el-option>
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="dialogVisible = false">取 消</el-button>
+          <el-button type="primary" :loading="submitLoading" @click="submitMenuForm">确 定</el-button>
+        </div>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted, nextTick } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Search, Refresh, Plus, Edit, Delete, Sort } from '@element-plus/icons-vue'
+
+// 🎯 导入重写后的菜单前端接口契约
+import {
+  getMenuTreeListAPI,
+  getParentMenuTreeAPI,
+  saveOrUpdateMenuAPI,
+  deleteMenuAPI
+} from '@/api/menu'
+
+const queryFormRef = ref(null)
+const menuFormRef = ref(null)
+
+// 响应式核心状态
+const loading = ref(false)
+const submitLoading = ref(false)
+const menuTreeList = ref([])
+const parentMenuOptions = ref([])
+const isExpandAll = ref(false)
+const refreshTable = ref(true)
+
+// 高频 Element Plus 内置图标快速预设池
+const iconOptions = [
+  'Menu', 'Document', 'User', 'Lock', 'Setting', 'Calendar', 'Monitor', 'Folder',
+  'HomeFilled', 'FolderOpened', 'Notification', 'PieChart', 'Operation', 'Notebook',
+  'Promotion', 'Collection', 'Postcard', 'List'
+]
+
+// 统一过滤搜索参数（对应后端的 getMenuTreeList(menuName, isHidden) ）
+const queryParams = reactive({
+  menuName: '', // 映射至后端 title 检索
+  status: null  // 映射至后端 isHidden 检索
+})
+
+// 弹窗状态与表单初始绑定（对应 tb_menu 的全新字段）
+const dialogVisible = ref(false)
+const dialogTitle = ref('新增菜单')
+const menuForm = reactive({
+  id: null,
+  parentId: null,
+  name: '',
+  title: '',
+  path: '',
+  component: '',
+  icon: '',
+  sortNum: 0,
+  isHidden: 0 // 0:显示, 1:隐藏
+})
+
+// 表单输入严格校验
+const menuRules = reactive({
+  title: [{ required: true, message: '请输入左侧导航栏显示的文字', trigger: 'blur' }],
+  name: [{ required: true, message: '请输入唯一的路由 Name 标识', trigger: 'blur' }],
+  path: [{ required: true, message: '请输入路由解析路径 (Path)', trigger: 'blur' }],
+  sortNum: [{ required: true, message: '请输入排序数字', trigger: 'blur' }]
+})
+
+// ================== 🎯 核心数据检索逻辑 ==================
+
+// 获取全量嵌套菜单路由树
+const fetchMenuTree = async () => {
+  loading.value = true
+  try {
+    const res = await getMenuTreeListAPI(queryParams)
+    menuTreeList.value = res || []
+  } catch (error) {
+    console.error('加载系统菜单树失败:', error)
+  } finally {
+    loading.value = false
+  }
+}
+
+// 获取供弹窗内选择的父节点下拉选择树 (无任何多余按钮权限干扰，结构极其纯净)
+const fetchParentMenuTree = async () => {
+  try {
+    const res = await getParentMenuTreeAPI()
+    parentMenuOptions.value = res || []
+  } catch (error) {
+    console.error('加载上级菜单数据源失败:', error)
+  }
+}
+
+// 检索查询
+const handleQuery = () => {
+  fetchMenuTree()
+}
+
+// 重置查询
+const resetQuery = () => {
+  if (queryFormRef.value) {
+    queryFormRef.value.resetFields()
+  }
+  fetchMenuTree()
+}
+
+// 一键折叠或展开所有嵌套树节点
+const toggleExpandAll = () => {
+  refreshTable.value = false
+  isExpandAll.value = !isExpandAll.value
+  nextTick(() => {
+    refreshTable.value = true
+  })
+}
+
+// ================== 🎯 弹窗操作与存储 ==================
+
+// 打开新增菜单弹框（支持传递 parentRow 以快速指定父级）
+const handleAddMenu = async (parentRow) => {
+  dialogTitle.value = '新增菜单'
+  await fetchParentMenuTree() // 刷新父级可选项下拉树
+
+  menuForm.id = null
+  menuForm.parentId = parentRow ? parentRow.id : null // 快捷指向上级ID，若留空代表根菜单目录
+  menuForm.name = ''
+  menuForm.title = ''
+  menuForm.path = ''
+  menuForm.component = ''
+  menuForm.icon = ''
+  menuForm.sortNum = 10
+  menuForm.isHidden = 0
+
+  dialogVisible.value = true
+}
+
+// 打开编辑菜单弹框
+const handleEditMenu = async (row) => {
+  dialogTitle.value = '编辑菜单'
+  await fetchParentMenuTree()
+
+  menuForm.id = row.id
+  // 根菜单的 parentId 在数据库中可能为 0，前端在下拉树中显示时需设为 null 以进行清晰对齐
+  menuForm.parentId = row.parentId === 0 ? null : row.parentId
+  menuForm.name = row.name
+  menuForm.title = row.title
+  menuForm.path = row.path
+  menuForm.component = row.component
+  menuForm.icon = row.icon
+  menuForm.sortNum = row.sortNum
+  menuForm.isHidden = row.isHidden
+
+  dialogVisible.value = true
+}
+
+// 提交保存菜单表单 (合并新增与修改)
+const submitMenuForm = () => {
+  if (!menuFormRef.value) return
+  menuFormRef.value.validate(async (valid) => {
+    if (valid) {
+      submitLoading.value = true
+      try {
+        const postData = { ...menuForm }
+        // 规格化转换：如果 parentId 留空，则将其作为顶级菜单目录（即 parent_id = 0）写入数据库
+        if (postData.parentId === null || postData.parentId === undefined) {
+          postData.parentId = 0
+        }
+        await saveOrUpdateMenuAPI(postData)
+        ElMessage.success(`${dialogTitle.value}成功`)
+        dialogVisible.value = false
+        fetchMenuTree() // 刷新主表格
+      } catch (error) {
+        console.error('保存菜单配置失败:', error)
+      } finally {
+        submitLoading.value = false
+      }
+    }
+  })
+}
+
+// ================== 🎯 安全级联物理删除 ==================
+
+const handleDeleteMenu = (row) => {
+  ElMessageBox.confirm(
+      `警告：确定要永久删除菜单「${row.title}」吗？<br/><br/>
+    <span style="color: #ff2a6d; font-weight: bold;">
+      [高危级联动作]：如果该菜单包含下级子项，该删除操作将会一并递归清理其其下的所有子菜单和后代路由，请务必核对谨慎操作！
+    </span>`,
+      '权限配置安全警告',
+      {
+        confirmButtonText: '确定递归级联删除',
+        cancelButtonText: '取消',
+        type: 'warning',
+        dangerouslyUseHTMLString: true
+      }
+  ).then(async () => {
+    try {
+      await deleteMenuAPI(row.id)
+      ElMessage.success('菜单及其所有子后代项已成功移除')
+      fetchMenuTree()
+    } catch (error) {
+      console.error('删除菜单路由失败:', error)
+    }
+  }).catch(() => {})
+}
+
+// 初始化钩子
+onMounted(() => {
+  fetchMenuTree()
+})
+</script>
+
+<script>
+// 🎯 核心亮点：批量将 Element Plus 图标组件注册到当前应用上下文，保证 <component :is="item.icon" /> 可以动态无阻碍解包展示
+import * as ElementPlusIconsVue from '@element-plus/icons-vue'
+
+export default {
+  beforeCreate() {
+    for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
+      this.$.appContext.components[key] = component
+    }
+  }
+}
+</script>
+
+<style scoped>
+/* ================== 🌈 容器与布局美化 ================== */
+.menu-manager-container {
+  padding: 5px;
+}
+
+.filter-card, .table-card {
+  border-radius: 8px;
+  border: 1px solid var(--el-border-color-light);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.015);
+}
+
+.table-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+/* 按钮高科技微交互 */
+.action-btn {
+  border-radius: 6px;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+
+.publish-btn {
+  border-radius: 6px;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.15);
+  transition: all 0.2s;
+}
+
+.publish-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(64, 158, 255, 0.3);
+}
+
+/* 科技风格组件路径、路由、Name 文本表示 */
+.code-text {
+  font-family: monospace;
+  font-size: 12px;
+  background-color: var(--el-fill-color-light);
+  padding: 2.5px 6.5px;
+  border-radius: 4px;
+  border: 1px solid var(--el-border-color-lighter);
+  color: var(--el-color-primary-dark-2);
+}
+
+.select-all {
+  user-select: all; /* 点击时可以便捷的一键全选复制 */
+}
+
+.component-text {
+  font-family: monospace;
+  font-size: 12.5px;
+  color: var(--el-text-color-regular);
+}
+
+.menu-table-icon {
+  font-size: 18px;
+  vertical-align: middle;
+  color: var(--el-text-color-regular);
+}
+
+.text-placeholder {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+}
+
+/* 弹框内图标下拉列表自定义项 */
+.icon-option-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.option-icon-preview {
+  font-size: 16px;
+  color: var(--el-text-color-regular);
+}
+
+.custom-dialog {
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+</style>

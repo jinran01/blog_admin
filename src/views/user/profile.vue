@@ -1,0 +1,625 @@
+<template>
+  <div class="profile-container">
+    <el-row :gutter="24" class="profile-layout" v-loading="pageLoading">
+      <!-- 左侧：个人概览卡片 -->
+      <el-col :xs="24" :lg="8" class="layout-aside">
+        <el-card shadow="never" class="profile-card info-summary-card">
+          <div class="user-avatar-wrapper">
+            <!-- 鼠标悬停时展示的高科技更换头像遮罩层 -->
+            <el-upload
+                action="#"
+                class="avatar-uploader"
+                :show-file-list="false"
+                :auto-upload="false"
+                @change="handleAvatarChange"
+            >
+              <div class="avatar-preview-container">
+                <el-avatar
+                    :size="120"
+                    :src="getAbsoluteUrl(userForm.avatar) || defaultAvatar"
+                    class="user-large-avatar"
+                />
+                <div class="avatar-hover-mask">
+                  <el-icon class="mask-icon"><Upload /></el-icon>
+                  <span>更换头像</span>
+                </div>
+              </div>
+            </el-upload>
+          </div>
+
+          <div class="user-meta-info">
+            <h3 class="user-nickname">{{ userForm.nickname || '系统用户' }}</h3>
+            <span class="user-role-badge" v-for="rn in userForm.roleName">
+<!--              <el-icon class="role-icon"><Lock /></el-icon>-->
+              {{ rn}}
+            </span>
+          </div>
+
+          <el-divider class="card-divider" />
+
+          <!-- 用户基本指标元数据列表 -->
+          <div class="meta-list-details">
+            <div class="meta-detail-item">
+              <span class="item-label">登录账号</span>
+              <span class="item-value monospace-font">{{ userForm.username }}</span>
+            </div>
+            <div class="meta-detail-item">
+              <span class="item-label">绑定手机</span>
+              <span class="item-value">{{ userForm.phone || '未绑定' }}</span>
+            </div>
+            <div class="meta-detail-item">
+              <span class="item-label">密保邮箱</span>
+              <span class="item-value">{{ userForm.email || '未绑定' }}</span>
+            </div>
+            <div class="meta-detail-item">
+              <span class="item-label">注册时间</span>
+              <span class="item-value monospace-font">{{ userForm.createTime || '-' }}</span>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+
+      <!-- 右侧：属性编辑和安全设置卡片 -->
+      <el-col :xs="24" :lg="16" class="layout-main">
+        <el-card shadow="never" class="profile-card settings-card">
+          <el-tabs v-model="activeTab" class="custom-profile-tabs">
+            <!-- 标签页 1：基本信息设置 -->
+            <el-tab-pane label="基本设置" name="basic">
+              <el-form
+                  ref="basicFormRef"
+                  :model="userForm"
+                  :rules="basicRules"
+                  label-position="top"
+                  class="settings-form"
+              >
+                <el-form-item label="登录账号 (Username)" prop="username">
+                  <!-- 登录名作为唯一主体标示，禁止修改 -->
+                  <el-input v-model="userForm.username" disabled class="disabled-field-input" />
+                  <p class="form-item-hint">系统登录凭证，具有全局唯一性，不允许自主变更。</p>
+                </el-form-item>
+
+                <el-row :gutter="20">
+                  <el-col :span="12" :xs="24">
+                    <el-form-item label="用户昵称" prop="nickname" required>
+                      <el-input v-model="userForm.nickname" placeholder="请起一个好听的名字" maxlength="30" />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="12" :xs="24">
+                    <el-form-item label="绑定手机" prop="phone">
+                      <el-input v-model="userForm.phone" placeholder="请输入11位手机号" maxlength="11" />
+                    </el-form-item>
+                  </el-col>
+                </el-row>
+
+                <el-form-item label="密保邮箱" prop="email">
+                  <el-input v-model="userForm.email" placeholder="请输入您的电子邮箱" />
+                </el-form-item>
+
+                <el-form-item class="form-submit-item">
+                  <el-button
+                      type="primary"
+                      :loading="submitLoading"
+                      class="save-profile-btn"
+                      @click="handleSaveProfile"
+                  >
+                    保存基本设置
+                  </el-button>
+                </el-form-item>
+              </el-form>
+            </el-tab-pane>
+
+            <!-- 标签页 2：安全设置密码修改 -->
+            <el-tab-pane label="修改密码" name="security">
+              <el-form
+                  ref="passwordFormRef"
+                  :model="passwordForm"
+                  :rules="passwordRules"
+                  label-position="top"
+                  class="settings-form"
+              >
+                <el-form-item label="旧密码" prop="oldPassword" required>
+                  <el-input
+                      v-model="passwordForm.oldPassword"
+                      type="password"
+                      show-password
+                      placeholder="请输入当前正在使用的安全密码"
+                  />
+                </el-form-item>
+
+                <el-form-item label="新密码" prop="newPassword" required>
+                  <el-input
+                      v-model="passwordForm.newPassword"
+                      type="password"
+                      show-password
+                      placeholder="请输入新的安全密码 (不少于6位)"
+                  />
+                </el-form-item>
+
+                <el-form-item label="确认新密码" prop="confirmPassword" required>
+                  <el-input
+                      v-model="passwordForm.confirmPassword"
+                      type="password"
+                      show-password
+                      placeholder="请再次输入新密码进行核对"
+                  />
+                </el-form-item>
+
+                <el-form-item class="form-submit-item">
+                  <el-button
+                      type="danger"
+                      :loading="submitLoading"
+                      class="save-password-btn"
+                      @click="handleSavePassword"
+                  >
+                    确认修改密码
+                  </el-button>
+                </el-form-item>
+              </el-form>
+            </el-tab-pane>
+          </el-tabs>
+        </el-card>
+      </el-col>
+    </el-row>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Upload, Lock } from '@element-plus/icons-vue'
+
+// 🎯 导入接口契约
+import { getOSSSignatureAPI } from '@/api/system'
+import { getUserProfileAPI, updateProfileAPI, updatePasswordAPI } from '@/api/user'
+
+const router = useRouter()
+
+const basicFormRef = ref(null)
+const passwordFormRef = ref(null)
+
+// 响应式状态控制
+const pageLoading = ref(false)
+const submitLoading = ref(false)
+const activeTab = ref('basic')
+const ossHost = ref('')
+
+const defaultAvatar = 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'
+
+// 个人基本资料表单
+const userForm = reactive({
+  id: null,
+  username: '',
+  nickname: '',
+  phone: '',
+  email: '',
+  avatar: '',
+  roleName: '',
+  createTime: ''
+})
+
+// 安全密码表单
+const passwordForm = reactive({
+  oldPassword: '',
+  newPassword: '',
+  confirmPassword: ''
+})
+
+// ================== 🎯 前端输入规则验证 ==================
+
+const basicRules = reactive({
+  nickname: [
+    { required: true, message: '用户昵称不能为空', trigger: 'blur' },
+    { min: 2, max: 20, message: '昵称长度应在 2 至 20 个字符之间', trigger: 'blur' }
+  ],
+  phone: [
+    { pattern: /^1[3-9]\d{9}$/, message: '请输入合法的11位手机号码', trigger: 'blur' }
+  ],
+  email: [
+    { type: 'email', message: '请输入合法的电子邮箱地址', trigger: 'blur' }
+  ]
+})
+
+// 二次密码一致性校验器
+const validateConfirmPassword = (rule, value, callback) => {
+  if (!value) {
+    callback(new Error('请再次输入新密码进行确认'))
+  } else if (value !== passwordForm.newPassword) {
+    callback(new Error('两次输入的新密码不一致，请仔细核对'))
+  } else {
+    callback()
+  }
+};
+
+const passwordRules = reactive({
+  oldPassword: [
+    { required: true, message: '请输入原密码', trigger: 'blur' }
+  ],
+  newPassword: [
+    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { min: 6, max: 20, message: '密码长度应在 6 至 20 个字符之间', trigger: 'blur' }
+  ],
+  confirmPassword: [
+    { required: true, validator: validateConfirmPassword, trigger: 'blur' }
+  ]
+})
+
+// ================== 🎯 路径与资源上传引擎 ==================
+
+// 相对路径转换绝对 URL（用于头像在本地完美加载）
+const getAbsoluteUrl = (path) => {
+  if (!path) return ''
+  if (path.startsWith('http') || path.startsWith('data:')) return path
+  return `${ossHost.value}/${path}`
+}
+
+// OSS 文件直传引擎
+const uploadToOSS = async (file) => {
+  try {
+    const signatureRes = await getOSSSignatureAPI({ type: 'image' })
+    const { OSSAccessKeyId, policy, signature, dir, host } = signatureRes.params
+    ossHost.value = host
+
+    const suffix = file.name.substring(file.name.lastIndexOf('.'))
+    const randomName = `${new Date().getTime()}_${Math.floor(Math.random() * 10000)}`
+    const key = `${dir}${randomName}${suffix}`
+
+    const formData = new FormData()
+    formData.append('key', key)
+    formData.append('OSSAccessKeyId', OSSAccessKeyId)
+    formData.append('policy', policy)
+    formData.append('Signature', signature)
+    formData.append('success_action_status', '200')
+    formData.append('file', file)
+
+    const response = await fetch(host, { method: 'POST', body: formData })
+    if (response.status === 200) {
+      return { url: `${host}/${key}`, key: key }
+    }
+    throw new Error('OSS直传拒绝')
+  } catch (error) {
+    throw new Error('直传授权异常')
+  }
+}
+
+// 变更头像事件
+const handleAvatarChange = async (uploadFile) => {
+  const rawFile = uploadFile.raw
+  if (!rawFile) return
+
+  // 前置大小限制拦截 (限制 2MB)
+  if (rawFile.size / 1024 / 1024 > 2) {
+    ElMessage.error('上传头像图片大小不能超过 2MB!')
+    return
+  }
+
+  pageLoading.value = true
+  try {
+    const uploadResult = await uploadToOSS(rawFile)
+    userForm.avatar = uploadResult.key // 保存相对路径给表单对象
+
+    // 🎯 核心交互亮点：自动调用更新接口，保存新头像
+    await updateProfileAPI({
+      id: userForm.id,
+      nickname: userForm.nickname,
+      phone: userForm.phone,
+      email: userForm.email,
+      avatar: userForm.avatar
+    })
+
+    ElMessage.success('头像已同步更新至云端')
+    // 实时同步更新本地 Header 和 Sidebar 视图组件缓存
+    syncLocalUserInfo()
+  } catch (error) {
+    ElMessage.error('更换头像失败，请检查配置')
+  } finally {
+    pageLoading.value = false
+  }
+}
+
+// ================== 🎯 核心表单提交 ==================
+
+// 1. 保存基本设置
+const handleSaveProfile = () => {
+  if (!basicFormRef.value) return
+  basicFormRef.value.validate(async (valid) => {
+    if (valid) {
+      submitLoading.value = true
+      try {
+        await updateProfileAPI({
+          id: userForm.id,
+          nickname: userForm.nickname.trim(),
+          phone: userForm.phone,
+          email: userForm.email,
+          avatar: userForm.avatar
+        })
+        ElMessage.success('基本资料修改成功')
+        syncLocalUserInfo() // 实时同步侧栏和顶部栏视图
+      } catch (error) {
+        console.error(error)
+      } finally {
+        submitLoading.value = false
+      }
+    }
+  })
+}
+
+// 2. 修改密码提交
+const handleSavePassword = () => {
+  if (!passwordFormRef.value) return
+  passwordFormRef.value.validate(async (valid) => {
+    if (valid) {
+      submitLoading.value = true
+      try {
+        await updatePasswordAPI({
+          oldPassword: passwordForm.oldPassword,
+          newPassword: passwordForm.newPassword
+        })
+
+        // 密码修改成功后，由于安全校验失效，强制登出重新认证
+        ElMessageBox.alert(
+            '安全密码修改成功！为了保障账户安全，系统将即时退出当前会话，请使用新密码重新登录。',
+            '安全控制提示',
+            {
+              confirmButtonText: '确定',
+              type: 'success',
+              callback: () => {
+                localStorage.removeItem('blog_token')
+                localStorage.removeItem('blog_userInfo')
+                router.push('/login')
+              }
+            }
+        )
+      } catch (error) {
+        console.error(error)
+      } finally {
+        submitLoading.value = false
+      }
+    }
+  })
+}
+
+// ================== 🎯 视图与缓存实时同步 ==================
+
+// 修改成功后，回写更新 localStorage
+const syncLocalUserInfo = () => {
+  const cachedUserInfoStr = localStorage.getItem('blog_userInfo')
+  if (cachedUserInfoStr) {
+    const cachedUserInfo = JSON.parse(cachedUserInfoStr)
+    cachedUserInfo.nickname = userForm.nickname
+    // 写入绝对地址或相对路径，依赖您全局布局中的渲染方式，这里和 detail.vue 统一保存相对
+    cachedUserInfo.avatar = userForm.avatar
+    localStorage.setItem('blog_userInfo', JSON.stringify(cachedUserInfo))
+
+    // 💡 提示：这里可利用全局事件总线 mitt 或 pinia state 抛出事件，使 home.vue 头像瞬间同步，而无需硬刷新
+    // 如果没有使用 mitt，可通过极轻量的 dispatchEvent 通知 window：
+    window.dispatchEvent(new CustomEvent('userInfoUpdated'))
+  }
+}
+
+// 初始化加载个人资料
+const fetchUserProfile = async () => {
+  pageLoading.value = true
+  try {
+    const res = await getUserProfileAPI()
+    Object.assign(userForm, res)
+  } catch (error) {
+    console.error('获取个人资料失败:', error)
+    // 降级兜底：从 localStorage 中拉取粗略信息，防止接口挂了页面空白
+    const cached = localStorage.getItem('blog_userInfo')
+    if (cached) {
+      Object.assign(userForm, JSON.parse(cached))
+    }
+  } finally {
+    pageLoading.value = false
+  }
+}
+
+onMounted(async () => {
+  try {
+    const sig = await getOSSSignatureAPI({ type: 'image' })
+    ossHost.value = sig.params.host
+  } catch (e) {
+    console.error('加载OSS上传域失败:', e)
+  }
+  await fetchUserProfile()
+})
+</script>
+
+<style scoped>
+/* ================== 🌈 容器与卡片骨架调整 ================== */
+.profile-container {
+  padding: 24px;
+  background-color: var(--el-bg-color-page);
+  min-height: calc(100vh - 60px);
+  box-sizing: border-box;
+}
+
+.profile-layout {
+  align-items: stretch;
+}
+
+.profile-card {
+  border-radius: 12px;
+  border: 1px solid var(--el-border-color-light);
+  background-color: var(--el-bg-color-overlay);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.02);
+  height: 100%;
+}
+
+/* ================== 👤 左侧卡片美化 ================== */
+.info-summary-card {
+  text-align: center;
+  padding: 24px 12px;
+}
+
+.user-avatar-wrapper {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 20px;
+}
+
+.avatar-preview-container {
+  width: 120px;
+  height: 120px;
+  position: relative;
+  border-radius: 50%;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.user-large-avatar {
+  border: 2px solid var(--el-border-color-light);
+  transition: transform 0.3s ease;
+}
+
+.avatar-hover-mask {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  color: #fff;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0;
+  transition: opacity 0.25s ease-in-out;
+}
+
+.avatar-preview-container:hover .avatar-hover-mask {
+  opacity: 1;
+}
+
+.avatar-preview-container:hover .user-large-avatar {
+  transform: scale(1.05);
+}
+
+.mask-icon {
+  font-size: 20px;
+}
+
+.user-meta-info {
+  margin-bottom: 24px;
+}
+
+.user-nickname {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--el-text-color-primary);
+  margin: 0 0 10px 0;
+}
+
+.user-role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--el-color-primary);
+  background-color: var(--el-color-primary-light-9);
+  border: 1px solid var(--el-color-primary-light-8);
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-weight: 600;
+}
+
+.role-icon {
+  font-size: 13px;
+}
+
+.card-divider {
+  margin: 20px 0;
+}
+
+.meta-list-details {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0 12px;
+}
+
+.meta-detail-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13.5px;
+}
+
+.item-label {
+  color: var(--el-text-color-secondary);
+  font-weight: 500;
+}
+
+.item-value {
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+}
+
+.monospace-font {
+  font-family: monospace;
+}
+
+/* ================== ⚙️ 右侧卡片与 Tab 菜单 ================== */
+.settings-card {
+  padding: 12px 24px;
+}
+
+:deep(.custom-profile-tabs .el-tabs__item) {
+  font-size: 15px;
+  font-weight: 600;
+  padding: 0 24px;
+  height: 48px;
+}
+
+.settings-form {
+  padding: 24px 0 12px 0;
+}
+
+:deep(.settings-form .el-form-item__label) {
+  font-weight: 600;
+  color: var(--el-text-color-regular);
+  padding-bottom: 8px;
+  font-size: 13.5px;
+}
+
+:deep(.settings-form .el-input__inner) {
+  height: 40px;
+}
+
+.disabled-field-input {
+  cursor: not-allowed;
+}
+
+.form-item-hint {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+  margin: 6px 0 0 0;
+  line-height: 1.4;
+}
+
+.form-submit-item {
+  margin-top: 32px;
+}
+
+.save-profile-btn {
+  border-radius: 8px;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.15);
+  height: 40px;
+  padding: 0 24px;
+}
+
+.save-password-btn {
+  border-radius: 8px;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(245, 108, 108, 0.15);
+  height: 40px;
+  padding: 0 24px;
+}
+</style>

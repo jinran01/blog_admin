@@ -1,0 +1,468 @@
+<template>
+  <div class="article-list-container">
+    <!-- 顶部条件检索区域 -->
+    <el-card class="filter-card" shadow="never">
+      <el-form :inline="true" :model="queryParams" ref="queryFormRef" class="filter-form">
+        <el-form-item label="文章标题" prop="title">
+          <el-input
+              v-model="queryParams.title"
+              placeholder="请输入文章标题"
+              clearable
+              style="width: 220px"
+              @keyup.enter="handleQuery"
+          />
+        </el-form-item>
+
+        <el-form-item label="文章分类" prop="categoryId">
+          <el-select v-model="queryParams.categoryId" placeholder="请选择分类" clearable style="width: 180px">
+            <el-option
+                v-for="cat in categoryList"
+                :key="cat.id"
+                :label="cat.categoryName"
+                :value="cat.id"
+            />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="发布状态" prop="status">
+          <el-select v-model="queryParams.status" placeholder="全部状态" clearable style="width: 140px">
+            <el-option label="已发布" :value="1" />
+            <el-option label="草稿" :value="0" />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item>
+          <el-button type="primary" :icon="Search" @click="handleQuery">检索</el-button>
+          <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <!-- 工具栏与列表数据表格 -->
+    <el-card class="table-card" shadow="never" style="margin-top: 15px">
+      <!-- 顶部操作按钮 -->
+      <div class="table-toolbar">
+        <div class="left-btn-group">
+          <el-button
+              type="primary"
+              :icon="Plus"
+              @click="handleCreateArticle"
+          >
+            撰写新文章
+          </el-button>
+        </div>
+        <div class="right-btn-group">
+          <el-button :icon="Refresh" circle @click="fetchArticleList" />
+        </div>
+      </div>
+
+      <!-- 数据展示表格 -->
+      <el-table
+          v-loading="loading"
+          :data="articleList"
+          style="width: 100%"
+          border
+          stripe
+      >
+        <el-table-column label="序号" type="index" width="70" align="center" />
+        <el-table-column label="文章ID" prop="id" width="80" align="center" />
+<!--        <el-table-column label="序号" type="index" width="70" align="center" />-->
+        <!-- 文章封面列（动态从相对路径解析为绝对可渲染路径） -->
+        <el-table-column label="文章封面" width="140" align="center">
+          <template #default="{ row }">
+            <el-image
+                v-if="row.coverUrl"
+                :src="getAbsoluteUrl(row.coverUrl)"
+                :preview-src-list="[getAbsoluteUrl(row.coverUrl)]"
+                preview-teleported
+                fit="cover"
+                class="table-cover-preview"
+            />
+            <span v-else class="text-placeholder">无封面</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="文章标题" prop="title" :show-overflow-tooltip="true" min-width="180">
+          <template #default="{ row }">
+            <span class="article-title-click" @click="handleViewDetail(row)">{{ row.title }}</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="文章分类" prop="categoryName" width="130" align="center">
+          <template #default="{ row }">
+            <el-tag type="info" effect="plain">{{ row.categoryName || '未分类' }}</el-tag>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="内容摘要" prop="summary" :show-overflow-tooltip="true" />
+
+        <el-table-column label="作者" prop="authorName" width="120" align="center">
+          <template #default="{ row }">
+            <el-tag size="small">{{ row.authorName || '系统管理员' }}</el-tag>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="发布状态" prop="status" width="100" align="center">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 1 ? 'success' : 'warning'">
+              {{ row.status === 1 ? '已发布' : '草稿' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="最后修改时间" prop="updateTime" width="170" align="center" />
+
+        <!-- 动作操作栏 -->
+        <el-table-column label="操作" width="180" align="center" fixed="right">
+          <template #default="{ row }">
+            <el-button type="primary" link :icon="View" @click="handleViewDetail(row)">
+              预览
+            </el-button>
+            <el-button type="warning" link :icon="Edit" @click="handleEditArticle(row)">
+              编辑
+            </el-button>
+            <el-button type="danger" link :icon="Delete" @click="handleDeleteArticle(row)">
+              删除
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <!-- 分页控制栏 -->
+      <div class="pagination-container">
+        <el-pagination
+            v-model:current-page="queryParams.pageNum"
+            v-model:page-size="queryParams.pageSize"
+            :page-sizes="[10, 20, 50, 100]"
+            layout="total, sizes, prev, pager, next, jumper"
+            :total="total"
+            @size-change="handleSizeChange"
+            @current-change="handleCurrentChange"
+        />
+      </div>
+    </el-card>
+
+    <!-- 文章正文云端渲染预览（Drawer 抽屉式设计） -->
+    <el-drawer
+        v-model="drawerVisible"
+        title="文章云端正文预览"
+        size="800px"
+        direction="rtl"
+        destroy-on-close
+    >
+      <div v-loading="drawerLoading" class="preview-drawer-content">
+        <div class="preview-header">
+          <h1 class="preview-title">{{ activeArticle.title }}</h1>
+          <div class="preview-meta">
+            <span>分类：<el-tag size="small" type="success" effect="plain">{{ activeArticle.categoryName }}</el-tag></span>
+            <span class="meta-divider">|</span>
+            <span>作者：{{ activeArticle.authorName || '系统管理员' }}</span>
+            <span class="meta-divider">|</span>
+            <span>更新时间：{{ activeArticle.updateTime }}</span>
+          </div>
+        </div>
+
+        <el-divider />
+
+        <!-- 🎯 预览核心：使用 MdPreview 无缝渲染从云端读取并复水补全后的明文 Markdown -->
+        <div class="preview-body">
+          <md-preview
+              :model-value="previewMarkdownContent"
+              :theme="editorTheme"
+          />
+        </div>
+      </div>
+    </el-drawer>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted, computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Search, Refresh, Plus, Edit, Delete, View } from '@element-plus/icons-vue'
+
+// 🎯 导入 md-editor-v3 的预览专用小巧组件 MdPreview
+import { MdPreview } from 'md-editor-v3'
+import 'md-editor-v3/lib/preview.css'
+
+// 导入后端接口
+import { getOSSSignatureAPI } from '@/api/system'
+import { getArticleListAPI, getCategoryListAPI, deleteArticleAPI } from '@/api/article'
+
+const router = useRouter()
+const queryFormRef = ref(null)
+
+// 响应式状态控制
+const loading = ref(false)
+const drawerLoading = ref(false)
+const articleList = ref([])
+const total = ref(0)
+const categoryList = ref([])
+const ossHost = ref('')
+
+// 预览控制
+const drawerVisible = ref(false)
+const activeArticle = ref({})
+const previewMarkdownContent = ref('')
+
+// 查询参数封装 (继承自 BasePageParam)
+const queryParams = reactive({
+  pageNum: 1,
+  pageSize: 10,
+  title: '',
+  categoryId: null,
+  status: null
+})
+
+// 根据页面系统环境自动检测并绑定 md-editor-v3 的亮暗色主题
+const editorTheme = computed(() => {
+  const isDark = document.documentElement.classList.contains('dark') || localStorage.getItem('vueuse-color-scheme') === 'dark'
+  return isDark ? 'dark' : 'light'
+})
+
+// ================== 🎯 资源路径转换引擎 ==================
+
+/**
+ * 相对路径转绝对路径 URL（用于封面渲染）
+ */
+const getAbsoluteUrl = (path) => {
+  if (!path) return ''
+  if (path.startsWith('http') || path.startsWith('data:')) return path
+  return `${ossHost.value}/${path}`
+}
+
+/**
+ * 将 Markdown 正文中的相对路径图片复水为绝对路径（预览用）
+ */
+const transformContentToAbsolute = (content) => {
+  if (!content || !ossHost.value) return content
+  const regex = /!\[.*?\]\(((?!http).*?)\)/g
+  return content.replace(regex, (match, path) => {
+    return match.replace(path, `${ossHost.value}/${path}`)
+  })
+}
+
+// ================== 🎯 列表业务处理 ==================
+
+// 获取文章分页数据
+const fetchArticleList = async () => {
+  loading.value = true
+  try {
+    const res = await getArticleListAPI(queryParams)
+    articleList.value = res.records || []
+    total.value = res.total || 0
+  } catch (error) {
+    console.error('获取文章列表失败', error)
+  } finally {
+    loading.value = false
+  }
+}
+
+// 检索查询
+const handleQuery = () => {
+  queryParams.pageNum = 1
+  fetchArticleList()
+}
+
+// 重置查询条件
+const resetQuery = () => {
+  if (queryFormRef.value) {
+    queryFormRef.value.resetFields()
+  }
+  queryParams.pageNum = 1
+  fetchArticleList()
+}
+
+// 每页展现数变化
+const handleSizeChange = (val) => {
+  queryParams.pageSize = val
+  fetchArticleList()
+}
+
+// 页数变化
+const handleCurrentChange = (val) => {
+  queryParams.pageNum = val
+  fetchArticleList()
+}
+
+// 撰写新文章
+const handleCreateArticle = () => {
+  router.push('/article/create')
+}
+
+// 编辑旧文章
+const handleEditArticle = (row) => {
+  router.push({
+    path: '/article/create',
+    query: { id: row.id }
+  })
+}
+
+// 删除文章
+const handleDeleteArticle = (row) => {
+  ElMessageBox.confirm(
+      `确定要永久删除文章《${row.title}》吗？该操作同时会释放关联数据库资源。`,
+      '安全删除确认',
+      {
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+  ).then(async () => {
+    try {
+      await deleteArticleAPI(row.id)
+      ElMessage.success('文章已成功移除')
+      // 防空页降级处理
+      if (articleList.value.length === 1 && queryParams.pageNum > 1) {
+        queryParams.pageNum--
+      }
+      fetchArticleList()
+    } catch (e) {
+      console.error(e)
+    }
+  }).catch(() => {})
+}
+
+// 🎯 查看详细预览（在抽屉内发起 OSS 的 GET 请求解密明文 Markdown）
+const handleViewDetail = async (row) => {
+  activeArticle.value = { ...row }
+  previewMarkdownContent.value = '正在从云端 OSS 解包并读取文章正文，请稍候...'
+  drawerVisible.value = true
+  drawerLoading.value = true
+
+  try {
+    const contentPath = row.content
+    const isOssPath = contentPath && contentPath.endsWith('.md') && contentPath.includes('/texts/')
+
+    if (isOssPath) {
+      // 通过之前初始化的 ossHost 直接下载云端正文
+      const response = await fetch(`${ossHost.value}/${contentPath}`)
+      if (response.ok) {
+        const rawText = await response.text()
+        // 🎯 核心：对下载下来的 Markdown 纯文本内所有的相对路径图片进行“复水”还原，使其能在预览抽屉正常渲染
+        previewMarkdownContentPoints(rawText)
+      } else {
+        throw new Error('下载失败')
+      }
+    } else {
+      // 容错兜底：如果数据库里是直接写的明文（旧数据），直接赋值
+      previewMarkdownContent.value = contentPath || '该文章暂无正文内容。'
+    }
+  } catch (error) {
+    console.error('正文下载反序列化失败:', error)
+    previewMarkdownContent.value = `### 💥 正文载入异常\n\n正文由于云端存储连接中断或 CORS 跨域限制，无法加载。 \n\n文件路径: \`${row.content}\``
+  } finally {
+    drawerLoading.value = false
+  }
+}
+
+// 对预览内容进行绝对化转义提取
+const previewMarkdownContentPoints = (rawText) => {
+  previewMarkdownContent.value = transformContentToAbsolute(rawText)
+}
+
+// 初始化生命周期
+onMounted(async () => {
+  loading.value = true
+  try {
+    //TODO 改为获取oss-host
+    // 1. 在初始化生命周期中，先请求一次 OSS 签名服务以捕获并缓存全局 ossHost
+    const sig = await getOSSSignatureAPI({ type: 'image' })
+    ossHost.value = sig.params.host
+
+    // 2. 拉取真实系统分类数据，用于下拉选择框
+    const categories = await getCategoryListAPI()
+    categoryList.value = categories || []
+
+    // 3. 展现第一页列表数据
+    await fetchArticleList()
+  } catch (e) {
+    console.error('初始化列表失败:', e)
+    ElMessage.error('加载系统配置失败')
+  } finally {
+    loading.value = false
+  }
+})
+</script>
+
+<style scoped>
+.article-list-container {
+  padding: 5px;
+}
+
+.filter-card, .table-card {
+  border-radius: 4px;
+}
+
+.table-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+}
+
+.table-cover-preview {
+  width: 100px;
+  height: 60px;
+  border-radius: 4px;
+  border: 1px solid var(--el-border-color-lighter);
+  display: block;
+  margin: 0 auto;
+}
+
+.article-title-click {
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--el-color-primary);
+  transition: color 0.2s;
+}
+
+.article-title-click:hover {
+  text-decoration: underline;
+}
+
+.text-placeholder {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+}
+
+.pagination-container {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 15px;
+}
+
+/* 抽屉预览样式 */
+.preview-drawer-content {
+  padding: 10px 20px;
+}
+
+.preview-header {
+  margin-bottom: 15px;
+}
+
+.preview-title {
+  margin: 0 0 15px 0;
+  font-size: 24px;
+  font-weight: bold;
+  color: var(--el-text-color-primary);
+  line-height: 1.3;
+}
+
+.preview-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.meta-divider {
+  color: var(--el-border-color-lighter);
+}
+
+.preview-body {
+  margin-top: 10px;
+}
+</style>

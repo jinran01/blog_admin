@@ -1,0 +1,197 @@
+<template>
+  <div class="app-container">
+    <el-card class="filter-container" shadow="never">
+      <el-form :inline="true" :model="queryParams" ref="queryFormRef">
+        <el-form-item label="评论状态">
+          <el-select v-model="queryParams.status" placeholder="全部状态" clearable style="width: 140px">
+            <el-option label="待审核" :value="0" />
+            <el-option label="已通过" :value="1" />
+            <el-option label="未通过" :value="2" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="文章ID">
+          <el-input v-model="queryParams.articleId" placeholder="请输入文章ID" clearable style="width: 140px" />
+        </el-form-item>
+        <el-form-item label="用户昵称">
+          <el-input v-model="queryParams.username" placeholder="发表者昵称" clearable style="width: 160px" />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
+          <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <el-card class="table-container" shadow="never" style="margin-top: 15px">
+      <el-table :data="commentList" v-loading="loading" border stripe>
+<!--        <el-table-column label="ID" prop="id" width="80" align="center" />-->
+        <el-table-column label="序号" type="index" width="70" align="center" />
+        <el-table-column label="文章ID" prop="articleId" width="90" align="center" />
+
+        <el-table-column label="发表用户" width="160">
+          <template #default="scope">
+            <div style="display: flex; align-items: center; gap: 10px">
+              <el-avatar :size="30" :src="scope.row.avatar" icon="UserFilled" />
+              <span style="font-weight: 500;">{{ scope.row.username }}</span>
+            </div>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="评论内容" min-width="250">
+          <template #default="scope">
+            <div v-if="scope.row.parentId !== 0 && scope.row.replyUsername" style="margin-bottom: 5px;">
+              <el-tag size="small" type="warning" effect="plain">
+                @{{ scope.row.replyUsername }}
+              </el-tag>
+            </div>
+            <div class="comment-content-text">{{ scope.row.content }}</div>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="状态" width="100" align="center">
+          <template #default="scope">
+            <el-tag :type="statusMap[scope.row.status]?.type || 'info'">
+              {{ statusMap[scope.row.status]?.text || '未知' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="发表时间" prop="createTime" width="170" align="center" />
+
+        <el-table-column label="操作" width="220" align="center" fixed="right">
+          <template #default="scope">
+            <span v-if="scope.row.status === 0">
+              <el-button size="small" type="success" icon="Check" @click="handleAudit(scope.row.id, 1)">通过</el-button>
+              <el-button size="small" type="danger" icon="Close" @click="handleAudit(scope.row.id, 2)">拒绝</el-button>
+            </span>
+            <span v-else>
+              <el-button size="small" type="warning" icon="RefreshLeft" v-if="scope.row.status === 2" @click="handleAudit(scope.row.id, 1)">恢复通过</el-button>
+              <el-button size="small" type="danger" icon="Delete" @click="handleDelete(scope.row)">物理删除</el-button>
+            </span>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="pagination-container-flex">
+        <el-pagination
+            v-model:current-page="queryParams.current"
+            v-model:page-size="queryParams.size"
+            :page-sizes="[10, 20, 50]"
+            layout="total, sizes, prev, pager, next, jumper"
+            :total="total"
+            @size-change="getList"
+            @current-change="getList"
+        />
+      </div>
+    </el-card>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { getCommentPageAPI, auditCommentAPI, deleteCommentAPI } from '@/api/comment'
+
+// 状态字典映射
+const statusMap = {
+  0: { text: '待审核', type: 'info' },
+  1: { text: '已通过', type: 'success' },
+  2: { text: '未通过', type: 'danger' }
+}
+
+const loading = ref(false)
+const commentList = ref([])
+const total = ref(0)
+
+// 过滤参数
+const queryParams = reactive({
+  current: 1,
+  size: 10,
+  status: null,
+  articleId: '',
+  username: ''
+})
+
+// 1. 加载分页数据
+const getList = async () => {
+  loading.value = true
+  try {
+    const res = await getCommentPageAPI(queryParams)
+    commentList.value = res.records
+    total.value = res.total
+  } catch (err) {
+    ElMessage.error('获取监控数据异常')
+  } finally {
+    loading.value = false
+  }
+}
+
+const handleQuery = () => {
+  queryParams.current = 1
+  getList()
+}
+
+const resetQuery = () => {
+  queryParams.status = null
+  queryParams.articleId = ''
+  queryParams.username = ''
+  handleQuery()
+}
+
+// 2. 核心：快速审核（通过/拒绝）
+const handleAudit = async (id, targetStatus) => {
+  try {
+    const res = await auditCommentAPI({ id: id, status: targetStatus })
+
+      ElMessage.success('审批状态已变更')
+      await getList()
+
+  } catch (err) {
+    ElMessage.error('审批操作失败')
+  }
+}
+
+// 3. 物理删除评论
+const handleDelete = (row) => {
+  ElMessageBox.confirm(
+      `确定要永久删除用户【${row.username}】的这条评论吗？如果是父级评论，可能会导致下属回复一并断开或级联删除！`,
+      '高危警告',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'error'
+      }
+  ).then(async () => {
+    const res = await deleteCommentAPI(row.id)
+
+    ElMessage.success('物理删除成功')
+    await getList()
+
+  }).catch(() => {})
+}
+
+onMounted(() => {
+  getList()
+})
+</script>
+
+<style scoped>
+.app-container {
+  padding: 20px;
+  background-color: var(--el-bg-color-page);
+  min-height: calc(100vh - 84px);
+}
+.comment-content-text {
+  color: #334155;
+  font-size: 14px;
+  white-space: pre-wrap; /* 保持评论换行格式 */
+  word-break: break-all;
+}
+/* 🎨 仅放在表格卡片内部的右下角 */
+.pagination-container-flex {
+  display: flex;
+  justify-content: flex-end; /* 水平方向：靠最右对齐 */
+  margin-top: 20px;          /* 与上方表格拉开 20px 的视觉安全间距 */
+  padding-bottom: 10px;      /* 距离卡片最底部留出 10px 呼吸空间 */
+}
+</style>

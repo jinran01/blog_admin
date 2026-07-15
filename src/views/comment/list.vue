@@ -31,7 +31,7 @@
         <el-table-column label="发表用户" width="160">
           <template #default="scope">
             <div style="display: flex; align-items: center; gap: 10px">
-              <el-avatar :size="30" :src="scope.row.avatar" icon="UserFilled" />
+              <el-avatar :size="30" :src="scope.row.avatar.startsWith('http')?scope.row.avatar:ossHost + '/' +scope.row.avatar" icon="UserFilled" />
               <span style="font-weight: 500;">{{ scope.row.username }}</span>
             </div>
           </template>
@@ -91,6 +91,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getCommentPageAPI, auditCommentAPI, deleteCommentAPI } from '@/api/comment'
+import {getOSSSignatureAPI} from "@/api/system.js";
 
 // 状态字典映射
 const statusMap = {
@@ -102,6 +103,7 @@ const statusMap = {
 const loading = ref(false)
 const commentList = ref([])
 const total = ref(0)
+const ossHost = ref('')
 
 // 过滤参数
 const queryParams = reactive({
@@ -170,8 +172,15 @@ const handleDelete = (row) => {
   }).catch(() => {})
 }
 
-onMounted(() => {
-  getList()
+onMounted(async () => {
+  await getList()
+  try {
+    //TODO 改为获取oss-host
+    const sig = await getOSSSignatureAPI({ type: 'image' })
+    ossHost.value = sig.params.host
+  } catch (e) {
+    console.error('加载OSS上传域失败:', e)
+  }
 })
 </script>
 

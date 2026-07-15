@@ -234,8 +234,8 @@
                 <span class="switch-title">评论先审后发 (Audit Switch)</span>
                 <span class="switch-desc">开启后用户评论需在后台人工审核后才会公开在前台显示</span>
               </div>
-              <el-form-item prop="commentNeedCheck" label-width="0">
-                <el-switch v-model="configForm.commentNeedCheck" active-value="1" inactive-value="0" />
+              <el-form-item prop="isAuditComment" label-width="0">
+                <el-switch v-model="configForm.isAuditComment" active-value="1" inactive-value="0" />
               </el-form-item>
             </div>
 
@@ -307,6 +307,7 @@ let configForm = reactive({
   commentNeedCheck: "1",
   enableReward: "1",
   allowRegister: "1",
+  isAuditComment:"1",
   adminEmail: ''
 })
 
@@ -324,9 +325,9 @@ const uploadFileToOssViaPolicy = async (file) => {
   // 1. 向后端请求 OSS 签名凭证
   const policyRes = await getOSSSignatureAPI({ type: 'image' })
   // 假设后端返回的标准结构里包含：host(存储桶外网地址), policy, signature, accessId, dir(指定上传目录)
-  const credentials = policyRes.data || policyRes
+  const credentials = policyRes.params || policyRes
 
-  const { host, policy, signature, accessId, dir } = credentials
+  const { host, policy, signature, OSSAccessKeyId, dir } = credentials
 
   // 2. 动态生成文件名，防止重名覆盖（这里简单用时间戳+随机数，也可以保留原后缀）
   const suffix = file.name.substring(file.name.lastIndexOf('.'))
@@ -336,7 +337,7 @@ const uploadFileToOssViaPolicy = async (file) => {
   const formData = new FormData()
   formData.append('key', filename)                       // 存储在 OSS 的完整路径
   formData.append('policy', policy)                     // 策略
-  formData.append('OSSAccessKeyId', accessId)           // 签名
+  formData.append('OSSAccessKeyId', OSSAccessKeyId)           // 签名
   formData.append('success_action_status', '200')       // 让 OSS 成功时返回 200 状态码
   formData.append('Signature', signature)               // 签名
   formData.append('file', file)                         // 真实的二机制文件对象

@@ -229,7 +229,7 @@ const transformContentToAbsolute = (content) => {
 const uploadToOSS = async (file, type = 'image') => {
   try {
     const signatureRes = await getOSSSignatureAPI({ type })
-    const { accessId, policy, signature, dir, host } = signatureRes
+    const { OSSAccessKeyId, policy, signature, dir, host } = signatureRes.params
     ossHost.value = host
 
     const suffix = file.name.substring(file.name.lastIndexOf('.'))
@@ -238,7 +238,7 @@ const uploadToOSS = async (file, type = 'image') => {
 
     const formData = new FormData()
     formData.append('key', key)
-    formData.append('OSSAccessKeyId', accessId)
+    formData.append('OSSAccessKeyId', OSSAccessKeyId)
     formData.append('policy', policy)
     formData.append('Signature', signature)
     formData.append('success_action_status', '200')

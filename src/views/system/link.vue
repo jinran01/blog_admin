@@ -86,7 +86,7 @@
           <el-input-number v-model="form.sort" :min="0" :max="999" />
         </el-form-item>
         <el-form-item label="审核说明" prop="linkIntro">
-          <el-input v-model="form.reason" type="textarea" placeholder="填写审批通过寄语或拒绝原因，将通过MQ发送给站长" />
+          <el-input v-model="form.reason" type="textarea" placeholder="填写审批通过寄语或拒绝原因" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -191,7 +191,7 @@ const handleEdit = (row) => {
 // 2. 提交审批或编辑
 const submitForm = async () => {
   try {
-    const res = await updateLinkAPI(form.value) // ✨ 变得极度清爽
+    await updateLinkAPI(form.value) // ✨ 变得极度清爽
     ElMessage.success('操作成功！')
     dialog.visible = false
     await getList()
@@ -207,7 +207,7 @@ const handleDelete = (row) => {
     cancelButtonText: '取消',
     type: 'warning'
   }).then(async () => {
-    const res = await deleteLinkAPI(row.id)
+    await deleteLinkAPI(row.id)
     ElMessage.success("操作成功")
     await getList()
   }).catch(() => {})

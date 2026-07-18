@@ -13,7 +13,7 @@
           <el-input v-model="queryParams.articleId" placeholder="请输入文章ID" clearable style="width: 140px" />
         </el-form-item>
         <el-form-item label="用户昵称">
-          <el-input v-model="queryParams.username" placeholder="发表者昵称" clearable style="width: 160px" />
+          <el-input v-model="queryParams.nickname" placeholder="发表者昵称" clearable style="width: 160px" />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
@@ -32,16 +32,16 @@
           <template #default="scope">
             <div style="display: flex; align-items: center; gap: 10px">
               <el-avatar :size="30" :src="scope.row.avatar.startsWith('http')?scope.row.avatar:ossHost + '/' +scope.row.avatar" icon="UserFilled" />
-              <span style="font-weight: 500;">{{ scope.row.username }}</span>
+              <span style="font-weight: 500;">{{ scope.row.nickname }}</span>
             </div>
           </template>
         </el-table-column>
 
         <el-table-column label="评论内容" min-width="250">
           <template #default="scope">
-            <div v-if="scope.row.parentId !== 0 && scope.row.replyUsername" style="margin-bottom: 5px;">
+            <div v-if="scope.row.parentId !== 0 && scope.row.replyNickname" style="margin-bottom: 5px;">
               <el-tag size="small" type="warning" effect="plain">
-                @{{ scope.row.replyUsername }}
+                @{{ scope.row.replyNickname }}
               </el-tag>
             </div>
             <div class="comment-content-text">{{ scope.row.content }}</div>
@@ -111,7 +111,7 @@ const queryParams = reactive({
   size: 10,
   status: null,
   articleId: '',
-  username: ''
+  nickname: ''
 })
 
 // 1. 加载分页数据
@@ -136,7 +136,7 @@ const handleQuery = () => {
 const resetQuery = () => {
   queryParams.status = null
   queryParams.articleId = ''
-  queryParams.username = ''
+  queryParams.nickname = ''
   handleQuery()
 }
 
@@ -156,7 +156,7 @@ const handleAudit = async (id, targetStatus) => {
 // 3. 物理删除评论
 const handleDelete = (row) => {
   ElMessageBox.confirm(
-      `确定要永久删除用户【${row.username}】的这条评论吗？如果是父级评论，可能会导致下属回复一并断开或级联删除！`,
+      `确定要永久删除用户【${row.nickname}】的这条评论吗？如果是父级评论，可能会导致下属回复一并断开或级联删除！`,
       '高危警告',
       {
         confirmButtonText: '确定',

@@ -2,9 +2,9 @@
   <div class="message-manager-container">
     <el-card class="filter-card" shadow="never">
       <el-form :inline="true" :model="queryParams" ref="queryFormRef" class="filter-form" @submit.prevent>
-        <el-form-item label="用户名" prop="username">
+        <el-form-item label="用户名" prop="nickname">
           <el-input
-              v-model="queryParams.username"
+              v-model="queryParams.nickname"
               placeholder="请输入用户昵称"
               clearable
               style="width: 200px"
@@ -62,7 +62,7 @@
 <!--          </template>-->
 <!--        </el-table-column>-->
 
-        <el-table-column label="用户名" prop="username" width="200">
+        <el-table-column label="用户名" prop="nickname" width="200">
           <template #default="{ row }">
             <div class="avatar-user-cell">
               <div class="mini-avatar-wrapper">
@@ -74,7 +74,7 @@
                 />
                 <span v-else class="emoji-avatar">{{ row.avatar || '🛸' }}</span>
               </div>
-              <span class="username-text">{{ row.username }}</span>
+              <span class="username-text">{{ row.nickname }}</span>
             </div>
           </template>
         </el-table-column>
@@ -145,7 +145,7 @@ const ossHost = ref('https://aifiee-blog.oss-cn-beijing.aliyuncs.com')
 
 // 统一过滤搜索参数
 const queryParams = reactive({
-  username: '',
+  nickname: '',
   content: ''
 })
 
@@ -177,7 +177,7 @@ const fetchMessagePage = async () => {
     const params = {
       current: pagination.pageNum,
       size: pagination.pageSize,
-      username: queryParams.username.trim() || undefined,
+      nickname: queryParams.nickname.trim() || undefined,
       content: queryParams.content.trim() || undefined
     }
     const res = await getMessageListAPI(params)
@@ -234,7 +234,7 @@ const handlePageChange = (val) => {
 // 单条擦除
 const handleSingleDelete = (row) => {
   ElMessageBox.confirm(
-      `警告：确定要永久粉碎极客「${row.username}」发射的这条留言载波吗？<br/><br/>
+      `警告：确定要永久粉碎极客「${row.nickname}」发射的这条留言载波吗？<br/><br/>
     <span style="color: #ff2a6d; font-weight: bold;">
       [高危熔断动作]：该物理擦除操作将立刻在持久层生效，并会同步爆破清空前台大厅的 Redis 缓存线槽，请核对谨慎操作！
     </span>`,
@@ -305,8 +305,8 @@ const formatTime = (timeStr) => {
 // 高可用种子数据测试舱
 const generateMockData = () => {
   messagePageList.value = [
-    { id: '202606200000001001', username: 'Cyber_Explorer', avatar: 'blog/images/1781820798333_5519.png', content: '这篇文章解析得非常透彻！特别是配合 Redis 的并发锁设计，完美解决了缓存击穿问题。期待下一篇！', createTime: '2026-06-20T14:32:00' },
-    { id: '202606200000001002', username: 'StackOverflow_Overflow', avatar: '🛸', content: 'Nuxt 4 的目录规范重构后，前端的加载性能确实有了质的飞跃。文章写的非常有启发性！', createTime: '2026-06-20T17:15:22' }
+    { id: '202606200000001001', nickname: 'Cyber_Explorer', avatar: 'blog/images/1781820798333_5519.png', content: '这篇文章解析得非常透彻！特别是配合 Redis 的并发锁设计，完美解决了缓存击穿问题。期待下一篇！', createTime: '2026-06-20T14:32:00' },
+    { id: '202606200000001002', nickname: 'StackOverflow_Overflow', avatar: '🛸', content: 'Nuxt 4 的目录规范重构后，前端的加载性能确实有了质的飞跃。文章写的非常有启发性！', createTime: '2026-06-20T17:15:22' }
   ]
   pagination.total = 2
 }

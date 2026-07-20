@@ -126,8 +126,8 @@
       <!-- 分页控制栏 -->
       <div class="pagination-container">
         <el-pagination
-            v-model:current-page="queryParams.pageNum"
-            v-model:page-size="queryParams.pageSize"
+            v-model:current-page="queryParams.current"
+            v-model:page-size="queryParams.size"
             :page-sizes="[10, 20, 50, 100]"
             layout="total, sizes, prev, pager, next, jumper"
             :total="total"
@@ -315,8 +315,8 @@ const loginTypeMap = {
 }
 // 过滤查询条件
 const queryParams = reactive({
-  pageNum: 1,
-  pageSize: 10,
+  current: 1,
+  size: 10,
   username: '',
   status: null
 })
@@ -372,7 +372,6 @@ const getAbsoluteUrl = (path) => {
   return `${ossHost.value}/${path}`
 }
 
-// ================== 🎯 列表数据加载 ==================
 
 // 获取分页用户列表
 const fetchUserList = async () => {
@@ -400,7 +399,7 @@ const fetchSysRoles = async () => {
 
 // 查询检索
 const handleQuery = () => {
-  queryParams.pageNum = 1
+  queryParams.current = 1
   fetchUserList()
 }
 
@@ -409,19 +408,20 @@ const resetQuery = () => {
   if (queryFormRef.value) {
     queryFormRef.value.resetFields()
   }
-  queryParams.pageNum = 1
+  queryParams.current = 1
   fetchUserList()
 }
 
 // 分页展现数变化
 const handleSizeChange = (val) => {
-  queryParams.pageSize = val
+  queryParams.size = val
+  queryParams.current = 1
   fetchUserList()
 }
 
 // 当前页码变化
 const handleCurrentChange = (val) => {
-  queryParams.pageNum = val
+  queryParams.current = val
   fetchUserList()
 }
 
@@ -577,8 +577,8 @@ const handleDeleteUser = (row) => {
     try {
       await deleteUserAPI(row.id)
       ElMessage.success('用户已被成功安全注销移除')
-      if (userList.value.length === 1 && queryParams.pageNum > 1) {
-        queryParams.pageNum--
+      if (userList.value.length === 1 && queryParams.current > 1) {
+        queryParams.current--
       }
       fetchUserList()
     } catch (error) {

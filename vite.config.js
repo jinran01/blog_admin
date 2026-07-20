@@ -17,8 +17,8 @@ export default defineConfig({
             // 跨域大桥：前端发向 /api/v1 的请求，Vite 会偷偷转给后端的 8080
             '/api/v1': {
                 //上线后修改这里
-                // target: 'http://localhost:8080',
-                target: '',
+                target: 'http://localhost:8080',
+                // target: '',
                 changeOrigin: true
             }
         }

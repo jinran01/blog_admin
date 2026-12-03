@@ -113,7 +113,7 @@
         <el-table-column label="最后修改时间" prop="updateTime" width="170" align="center" />
 
         <!-- 动作操作栏 -->
-        <el-table-column label="操作" width="180" align="center" fixed="right">
+        <el-table-column label="操作" width="180" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="{ row }">
             <el-button type="primary" link :icon="View" @click="handleViewDetail(row)">
               预览
@@ -187,10 +187,14 @@ import { MdPreview } from 'md-editor-v3'
 import 'md-editor-v3/lib/preview.css'
 
 // 导入后端接口
-import { getOSSSignatureAPI } from '@/api/system'
 import { getArticleListAPI, getCategoryListAPI, deleteArticleAPI } from '@/api/article'
+import { useDevice } from '@/composables/useDevice'
+import { useAppStore } from '@/store/app'
+import { getOssHost, getAbsoluteUrl, transformContentToAbsolute } from '@/utils/oss'
 
 const router = useRouter()
+const appStore = useAppStore()
+const { isMobile } = useDevice()
 const queryFormRef = ref(null)
 
 // 响应式状态控制
@@ -215,33 +219,8 @@ const queryParams = reactive({
   status: null
 })
 
-// 根据页面系统环境自动检测并绑定 md-editor-v3 的亮暗色主题
-const editorTheme = computed(() => {
-  const isDark = document.documentElement.classList.contains('dark') || localStorage.getItem('vueuse-color-scheme') === 'dark'
-  return isDark ? 'dark' : 'light'
-})
-
-// ================== 🎯 资源路径转换引擎 ==================
-
-/**
- * 相对路径转绝对路径 URL（用于封面渲染）
- */
-const getAbsoluteUrl = (path) => {
-  if (!path) return ''
-  if (path.startsWith('http') || path.startsWith('data:')) return path
-  return `${ossHost.value}/${path}`
-}
-
-/**
- * 将 Markdown 正文中的相对路径图片复水为绝对路径（预览用）
- */
-const transformContentToAbsolute = (content) => {
-  if (!content || !ossHost.value) return content
-  const regex = /!\[.*?\]\(((?!http).*?)\)/g
-  return content.replace(regex, (match, path) => {
-    return match.replace(path, `${ossHost.value}/${path}`)
-  })
-}
+// 响应式跟随全局暗黑模式
+const editorTheme = computed(() => (appStore.isDark ? 'dark' : 'light'))
 
 // ================== 🎯 列表业务处理 ==================
 
@@ -366,16 +345,13 @@ const previewMarkdownContentPoints = (rawText) => {
 onMounted(async () => {
   loading.value = true
   try {
-    //TODO 改为获取oss-host
-    // 1. 在初始化生命周期中，先请求一次 OSS 签名服务以捕获并缓存全局 ossHost
-    const sig = await getOSSSignatureAPI({ type: 'image' })
-    ossHost.value = sig.params.host
+    ossHost.value = await getOssHost()
 
-    // 2. 拉取真实系统分类数据，用于下拉选择框
+    // 拉取真实系统分类数据，用于下拉选择框
     const categories = await getCategoryListAPI()
     categoryList.value = categories || []
 
-    // 3. 展现第一页列表数据
+    // 展现第一页列表数据
     await fetchArticleList()
   } catch (e) {
     console.error('初始化列表失败:', e)

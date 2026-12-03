@@ -127,7 +127,8 @@ const goLogin = () => {
 
 /* ================== 核心面板 UI ================== */
 .error-box {
-  width: 480px;
+  width: min(480px, calc(100vw - 32px));
+  box-sizing: border-box;
   padding: 50px 40px;
   background: rgba(10, 16, 30, 0.65);
   backdrop-filter: blur(15px);
@@ -136,6 +137,18 @@ const goLogin = () => {
   position: relative;
   z-index: 10;
   text-align: center;
+}
+
+@media (max-width: 768px) {
+  .error-box {
+    padding: 32px 20px;
+  }
+  .glitch-text {
+    font-size: 68px;
+  }
+  .error-info {
+    margin-bottom: 24px;
+  }
 }
 
 /* 科技风四角装饰线 */

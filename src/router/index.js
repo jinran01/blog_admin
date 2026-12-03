@@ -1,7 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { getMyMenuTreeAPI } from '@/api/system'
 import { ElMessage } from 'element-plus'
-import Cookies from 'js-cookie'
+import { useAppStore } from '@/store/app'
 
 // 1. 静态路由：所有人（包括未登录）都可以直接访问的基础页面
 const constantRoutes = [
@@ -34,6 +33,27 @@ const modules = import.meta.glob('../views/**/*.vue')
 
 // 标记动态路由是否已经加载过，防止死循环请求
 let isDynamicRoutesLoaded = false
+// 记录已注入的动态路由名称，登出或切换账号时统一清理
+const dynamicRouteNames = []
+
+// 重置动态路由（登出 / 401 失效时调用，防止切换账号残留上一用户的路由权限）
+export function resetDynamicRoutes() {
+    while (dynamicRouteNames.length > 0) {
+        const name = dynamicRouteNames.pop()
+        if (router.hasRoute(name)) {
+            router.removeRoute(name)
+        }
+    }
+    if (router.hasRoute('NotFound')) {
+        router.removeRoute('NotFound')
+    }
+    isDynamicRoutesLoaded = false
+    try {
+        useAppStore().clearSystemState()
+    } catch {
+        // Pinia 尚未初始化时安全忽略
+    }
+}
 
 // 将后端返回的菜单树，解析并挂载到路由容器中
 function addDynamicRoutes(menuList) {
@@ -50,9 +70,10 @@ function addDynamicRoutes(menuList) {
             const componentFn = modules[`../${compPath}.vue`]
 
             if (componentFn) {
+                const routeName = menu.name || menu.path.replace(/\//g, '_')
                 const route = {
                     path: menu.path,
-                    name: menu.name || menu.path.replace(/\//g, '_'), // 自动生成 Name
+                    name: routeName,
                     component: componentFn,
                     meta: {
                         title: menu.title,
@@ -61,6 +82,7 @@ function addDynamicRoutes(menuList) {
                 }
                 // 动态将这个页面注入到 'Layout' 容器的 children 中
                 router.addRoute('Layout', route)
+                dynamicRouteNames.push(routeName)
             } else {
                 console.error(`前端未找到页面组件: src/${compPath}.vue，已跳过该路由注入。`)
             }
@@ -87,7 +109,8 @@ router.beforeEach(async (to, from, next) => {
                 next()
             } else {
                 try {
-                    const menuList = await getMyMenuTreeAPI()
+                    const appStore = useAppStore()
+                    const menuList = await appStore.fetchMyMenus(true)
 
                     // 执行动态路由解析与注入
                     addDynamicRoutes(menuList)
@@ -109,6 +132,7 @@ router.beforeEach(async (to, from, next) => {
                 } catch (error) {
                     console.error('动态路由加载失败', error)
                     localStorage.removeItem('blog_token')
+                    resetDynamicRoutes()
                     ElMessage.error('获取权限失败，请重新登录')
                     next('/login')
                 }

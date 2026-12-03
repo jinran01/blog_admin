@@ -43,9 +43,10 @@
             <md-editor
                 v-model="articleForm.content"
                 :theme="editorTheme"
+                :preview="!isMobile"
                 :toolbars="customToolbars"
                 placeholder="开始您的 Markdown 创作吧...支持拖拽或直接粘贴(Ctrl+V)截图直传至阿里云OSS"
-                style="height: calc(100vh - 320px); min-height: 500px;"
+                :style="{ height: isMobile ? '420px' : 'calc(100vh - 320px)', minHeight: isMobile ? '360px' : '500px' }"
                 @on-upload-img="onUploadImg"
                 @on-change="handleAutoSave"
             />
@@ -151,12 +152,22 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Back, Document, Promotion, Loading, CircleCheck, Plus, Upload } from '@element-plus/icons-vue'
 import { MdEditor } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
-import { getOSSSignatureAPI } from '@/api/system'
 import { publishArticleAPI, getArticleDetailAPI, getCategoryListAPI, saveDraftAPI} from '@/api/article'
 import { getTagsAPI } from '@/api/tag'
+import { useDevice } from '@/composables/useDevice'
+import { useAppStore } from '@/store/app'
+import {
+  getOssHost,
+  getAbsoluteUrl,
+  transformContentToRelative,
+  transformContentToAbsolute,
+  uploadToOSS
+} from '@/utils/oss'
 
 const router = useRouter()
 const route = useRoute()
+const appStore = useAppStore()
+const { isMobile } = useDevice()
 
 const articleForm = reactive({
   title: '',
@@ -180,79 +191,14 @@ const inputValue = ref('')
 const tagInputRef = ref(null)
 const categoryList = ref([])
 
-const editorTheme = computed(() => {
-  const isDark = document.documentElement.classList.contains('dark') || localStorage.getItem('vueuse-color-scheme') === 'dark'
-  return isDark ? 'dark' : 'light'
-})
+const editorTheme = computed(() => (appStore.isDark ? 'dark' : 'light'))
 
 const customToolbars = [
   'bold', 'italic', 'underline', 'strikeThrough', '-', 'title', 'sub', 'sup', 'quote', 'unorderedList', 'orderedList', 'task', '-',
   'codeRow', 'code', 'link', 'image', 'table', 'mermaid', 'katex', '-', 'revoke', 'next', 'save', '=', 'pageFullscreen', 'fullscreen', 'preview', 'catalog'
 ]
 
-// ================== 🎯 路径转换引擎 ==================
-
-/**
- * 相对路径转绝对 URL（用于预览渲染）
- */
-const getAbsoluteUrl = (path) => {
-  if (!path) return ''
-  if (path.startsWith('http') || path.startsWith('data:')) return path
-  return `${ossHost.value}/${path}`
-}
-
-/**
- * 将正文中的绝对路径图片转换为相对路径（脱水）
- * 将 ![alt](https://host/key) 转换为 ![alt](key)
- */
-const transformContentToRelative = (content) => {
-  if (!content || !ossHost.value) return content
-  const escapedHost = ossHost.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const regex = new RegExp(`\\(${escapedHost}/`, 'g')
-  return content.replace(regex, '(')
-}
-
-/**
- * 将正文中的相对路径图片补全为绝对路径（复写）
- * 将 ![alt](key) 转换为 ![alt](https://host/key)
- */
-const transformContentToAbsolute = (content) => {
-  if (!content || !ossHost.value) return content
-  const regex = /!\[.*?\]\(((?!http).*?)\)/g
-  return content.replace(regex, (match, path) => {
-    return match.replace(path, `${ossHost.value}/${path}`)
-  })
-}
-
 // ================== 🎯 核心业务逻辑 ==================
-
-const uploadToOSS = async (file, type = 'image') => {
-  try {
-    const signatureRes = await getOSSSignatureAPI({ type })
-    const { OSSAccessKeyId, policy, signature, dir, host } = signatureRes.params
-    ossHost.value = host
-
-    const suffix = file.name.substring(file.name.lastIndexOf('.'))
-    const randomName = `${new Date().getTime()}_${Math.floor(Math.random() * 10000)}`
-    const key = `${dir}${randomName}${suffix}`
-
-    const formData = new FormData()
-    formData.append('key', key)
-    formData.append('OSSAccessKeyId', OSSAccessKeyId)
-    formData.append('policy', policy)
-    formData.append('Signature', signature)
-    formData.append('success_action_status', '200')
-    formData.append('file', file)
-
-    const response = await fetch(host, { method: 'POST', body: formData })
-    if (response.status === 200) {
-      return { url: `${host}/${key}`, key: key }
-    }
-    throw new Error('OSS拒绝写入')
-  } catch (error) {
-    throw new Error('OSS上传异常')
-  }
-}
 
 const onUploadImg = async (files, callback) => {
   try {
@@ -467,8 +413,7 @@ onMounted(async () => {
 onMounted(async () => {
   pageLoading.value = true
   try {
-    const sig = await getOSSSignatureAPI({ type: 'image' })
-    ossHost.value = sig.params.host
+    ossHost.value = await getOssHost()
     categoryList.value = await getCategoryListAPI()
 
     const id = route.query.id
@@ -904,5 +849,46 @@ onMounted(async () => {
   display: flex;
   justify-content: flex-end;
   margin-top: 8px;
+}
+
+@media (max-width: 768px) {
+  .publish-container {
+    padding: 0;
+  }
+  .publish-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+  }
+  .header-left {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .header-right {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .header-right .el-button {
+    margin-left: 0;
+    flex: 1;
+    min-width: 96px;
+  }
+  .title-input-wrapper {
+    padding: 14px 14px 12px;
+  }
+  .huge-title-input {
+    font-size: 20px;
+  }
+  .editor-wrapper {
+    padding: 0 8px 12px;
+  }
+  .config-aside-col {
+    margin-top: 14px;
+  }
 }
 </style>

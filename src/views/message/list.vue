@@ -95,12 +95,12 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" width="130" align="center" fixed="right">
+        <el-table-column label="操作" width="130" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="{ row }">
             <el-button type="danger" link :icon="Delete" @click="handleSingleDelete(row)">
               删除
             </el-button>
-            <el-button v-if="row.status===1" type="primary" link :icon="Delete" @click="handleChangeStatus(row)">
+            <el-button v-if="row.status===1" type="primary" link :icon="Check" @click="handleChangeStatus(row)">
               审核
             </el-button>
           </template>
@@ -125,13 +125,17 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Search, Refresh, Delete } from '@element-plus/icons-vue'
+import { Search, Refresh, Delete, Check } from '@element-plus/icons-vue'
+import { getOssHost, getAbsoluteUrl } from '@/utils/oss'
 
 // 🎯 导入你项目中统一封装的留言板管理后台前端接口契约
 import {
   getMessageListAPI,
   delMessageListAPI, changeStatus
 } from '@/api/message' // 请根据你实际的 api 路径存放进行调整
+import { useDevice } from '@/composables/useDevice'
+
+const { isMobile } = useDevice()
 
 const queryFormRef = ref(null)
 
@@ -140,8 +144,8 @@ const loading = ref(false)
 const messagePageList = ref([])
 const selectedIds = ref([])
 
-// 统一的 OSS 静态前缀域名
-const ossHost = ref('https://aifiee-blog.oss-cn-beijing.aliyuncs.com')
+// 统一的 OSS 静态前缀域名（初始化时从后端动态获取）
+const ossHost = ref('')
 
 // 统一过滤搜索参数
 const queryParams = reactive({
@@ -291,11 +295,7 @@ const isImgAvatar = (avatar) => {
   return avatar.startsWith('http') || avatar.includes('/') || avatar.endsWith('.png') || avatar.endsWith('.jpg') || avatar.endsWith('.jpeg') || avatar.endsWith('.webp')
 }
 
-const resolveAvatarUrl = (avatar) => {
-  if (!avatar) return ''
-  if (avatar.startsWith('http://') || avatar.startsWith('https://')) return avatar
-  return `${ossHost.value}/${avatar}`
-}
+const resolveAvatarUrl = (avatar) => getAbsoluteUrl(avatar)
 
 const formatTime = (timeStr) => {
   if (!timeStr) return '-'
@@ -312,7 +312,12 @@ const generateMockData = () => {
 }
 
 // 初始化生命周期挂载
-onMounted(() => {
+onMounted(async () => {
+  try {
+    ossHost.value = await getOssHost()
+  } catch (e) {
+    console.error('加载OSS上传域失败:', e)
+  }
   fetchMessagePage()
 })
 </script>
@@ -398,7 +403,7 @@ onMounted(() => {
 .mini-avatar-img {
   width: 100%;
   height: 100%;
-  object-cover: cover;
+  object-fit: cover;
 }
 
 .emoji-avatar {

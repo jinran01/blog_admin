@@ -1,9 +1,9 @@
 import axios from 'axios';
 import { ElMessage } from 'element-plus';
-import router from '@/router';
+import router, { resetDynamicRoutes } from '@/router';
 
 const service = axios.create({
-    baseURL: '/api/v1',
+    baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
     timeout: 10000
 });
 
@@ -23,26 +23,23 @@ const handleUnauthorized = (msg) => {
 
     localStorage.removeItem('blog_token');
     localStorage.removeItem('blog_userInfo');
+    resetDynamicRoutes();
 
     ElMessage.error(msg || '您的登录已过期或凭证失效，请重新登录');
 
-    const redirect = () => {
-        if (router && router.currentRoute.value.path !== '/login') {
-            router.push('/login').finally(() => {
-                isHandlingUnauthorized = false;
-            });
-        } else {
+    if (router && router.currentRoute.value.path !== '/login') {
+        router.push('/login').finally(() => {
             isHandlingUnauthorized = false;
-        }
-    };
-    redirect();
+        });
+    } else {
+        isHandlingUnauthorized = false;
+    }
 };
 
 // 1. 请求拦截器
 service.interceptors.request.use(
     (config) => {
         const token = localStorage.getItem('blog_token');
-        // 登录接口不需要携带旧 Token
         if (token && !isAuthEndpoint(config)) {
             config.headers['Authorization'] = token;
         }
@@ -63,7 +60,6 @@ service.interceptors.response.use(
         // 业务码 401 处理
         if (res.code === 401) {
             if (isAuthEndpoint(response.config)) {
-                // 登录时账号密码错误等情况：直接展示后端提示
                 ElMessage.error(res.message || '用户名或密码错误');
             } else {
                 handleUnauthorized(res.message);

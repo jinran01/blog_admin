@@ -107,7 +107,7 @@
         <el-table-column label="创建时间" prop="createTime" width="180" align="center" />
 
         <!-- 动作操作栏 -->
-        <el-table-column label="操作" width="200" align="center" fixed="right">
+        <el-table-column label="操作" width="200" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="{ row }">
             <!-- 🎯 优化操作：新增重置密码按钮 -->
             <el-button type="info" link :icon="Key" @click="handleResetPassword(row)">
@@ -181,19 +181,19 @@
 
         <el-row :gutter="15">
           <!-- 账号 -->
-          <el-col :span="12">
-            <el-form-item label="登录账号 (Username)" prop="username" required>
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="登录账号 (Username)" prop="username" :required="userForm.id === null">
               <el-input
                   v-model="userForm.username"
                   placeholder="请输入登录账号"
                   :disabled="userForm.id !== null"
-                  maxlength="20"
+                  :maxlength="userForm.id === null ? 20 : undefined"
               />
             </el-form-item>
           </el-col>
 
           <!-- 密码 (仅在新增时必填且显示) -->
-          <el-col :span="12" v-if="userForm.id === null">
+          <el-col :xs="24" :sm="12" v-if="userForm.id === null">
             <el-form-item label="初始密码" prop="password" required>
               <el-input
                   v-model="userForm.password"
@@ -206,14 +206,14 @@
           </el-col>
 
           <!-- 昵称 -->
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="用户昵称" prop="nickname" required>
               <el-input v-model="userForm.nickname" placeholder="请输入用户昵称" maxlength="30" />
             </el-form-item>
           </el-col>
 
           <!-- 角色分配 (🎯 核心优化：开启 multiple 选项以实现支持多选绑定角色，绑定到 roleIds 数组中) -->
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="分配系统角色" prop="roleIds" required>
               <el-select
                   v-model="userForm.roleIds"
@@ -289,7 +289,10 @@ import { Search, Refresh, Plus, Edit, Delete, Upload, Key} from '@element-plus/i
 // 导入接口契约
 import { getUserPageAPI, saveOrUpdateUserAPI, deleteUserAPI, changeUserStatusAPI,resetUserPasswordAPI } from '@/api/user'
 import { getRoleListAPI } from '@/api/role'
-import { getOSSSignatureAPI } from '@/api/system'
+import { useDevice } from '@/composables/useDevice'
+import { getOssHost, getAbsoluteUrl, uploadToOSS } from '@/utils/oss'
+
+const { isMobile } = useDevice()
 
 const queryFormRef = ref(null)
 const userFormRef = ref(null)
@@ -346,10 +349,23 @@ const resetRules = reactive({
   ]
 })
 // 表单输入校验规则
+const validateUsername = (rule, value, callback) => {
+  // 编辑已有用户时账号为禁用状态（QQ / GitHub 等第三方登录账号可能为超长 OpenID），跳过长度校验
+  if (userForm.id !== null) {
+    return callback()
+  }
+  if (!value || !value.trim()) {
+    return callback(new Error('请输入登录账号'))
+  }
+  if (value.length < 3 || value.length > 20) {
+    return callback(new Error('账号长度应在 3 至 20 个字符之间'))
+  }
+  callback()
+}
+
 const userRules = reactive({
   username: [
-    { required: true, message: '请输入登录账号', trigger: 'blur' },
-    { min: 3, max: 20, message: '账号长度应在 3 至 20 个字符之间', trigger: 'blur' }
+    { validator: validateUsername, trigger: 'blur' }
   ],
   password: [
     { required: true, message: '请输入初始密码', trigger: 'blur' },
@@ -363,15 +379,6 @@ const userRules = reactive({
     { type: 'array', required: true, message: '请分配至少一个系统角色', trigger: 'change' }
   ]
 })
-
-// ================== 🎯 相对路径转绝对 URL 引擎 ==================
-
-const getAbsoluteUrl = (path) => {
-  if (!path) return ''
-  if (path.startsWith('http') || path.startsWith('data:')) return path
-  return `${ossHost.value}/${path}`
-}
-
 
 // 获取分页用户列表
 const fetchUserList = async () => {
@@ -437,36 +444,6 @@ const handleStatusChange = async (row) => {
   }
 }
 
-// ================== 🎯 头像 OSS 上传引擎 ==================
-
-const uploadToOSS = async (file) => {
-  try {
-    const signatureRes = await getOSSSignatureAPI({ type: 'image' })
-    const { accessId, policy, signature, dir, host } = signatureRes
-    ossHost.value = host
-
-    const suffix = file.name.substring(file.name.lastIndexOf('.'))
-    const randomName = `${new Date().getTime()}_${Math.floor(Math.random() * 10000)}`
-    const key = `${dir}${randomName}${suffix}`
-
-    const formData = new FormData()
-    formData.append('key', key)
-    formData.append('OSSAccessKeyId', accessId)
-    formData.append('policy', policy)
-    formData.append('Signature', signature)
-    formData.append('success_action_status', '200')
-    formData.append('file', file)
-
-    const response = await fetch(host, { method: 'POST', body: formData })
-    if (response.status === 200) {
-      return { url: `${host}/${key}`, key: key }
-    }
-    throw new Error('OSS直传拒绝')
-  } catch (error) {
-    throw new Error('直传授权异常')
-  }
-}
-
 const handleAvatarChange = async (uploadFile) => {
   const rawFile = uploadFile.raw
   if (!rawFile) return
@@ -478,7 +455,7 @@ const handleAvatarChange = async (uploadFile) => {
 
   try {
     submitLoading.value = true
-    const uploadResult = await uploadToOSS(rawFile)
+    const uploadResult = await uploadToOSS(rawFile, 'image')
     userForm.avatar = uploadResult.key
     ElMessage.success('头像临时上传成功，提交表单后将永久生效')
   } catch (error) {
@@ -590,9 +567,7 @@ const handleDeleteUser = (row) => {
 // 初始化周期
 onMounted(async () => {
   try {
-    //TODO 改为获取oss-host
-    const sig = await getOSSSignatureAPI({ type: 'image' })
-    ossHost.value = sig.params.host
+    ossHost.value = await getOssHost()
   } catch (e) {
     console.error('加载OSS公共存储域失败:', e)
   }

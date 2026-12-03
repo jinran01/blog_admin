@@ -75,8 +75,10 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
 import { loginAPI } from '@/api/auth'
+import { useUserStore } from '@/store/user'
 
 const router = useRouter()
+const userStore = useUserStore()
 const loginFormRef = ref(null)
 const loading = ref(false)
 
@@ -103,12 +105,12 @@ const handleLogin = () => {
         loading.value = true
         const res = await loginAPI(loginForm)
 
-        localStorage.setItem('blog_token', res.token)
-        localStorage.setItem('blog_userInfo', JSON.stringify({
+        userStore.setToken(res.token)
+        userStore.setUserInfo({
           username: res.username,
           nickname: res.nickname,
           avatar: res.avatar
-        }))
+        })
 
         ElMessage({
           message: res.nickname!=null?`访问授权成功。欢迎回来, ${res.nickname}。`:`访问授权成功。欢迎回来, ${res.username}。`,
@@ -188,7 +190,8 @@ const handleLogin = () => {
 
 /* ================== 核心面板 UI ================== */
 .login-box {
-  width: 420px;
+  width: min(420px, calc(100vw - 32px));
+  box-sizing: border-box;
   padding: 50px 40px;
   background: rgba(10, 16, 30, 0.6);
   backdrop-filter: blur(15px);
@@ -196,6 +199,19 @@ const handleLogin = () => {
   box-shadow: 0 0 30px rgba(0, 229, 255, 0.1), inset 0 0 20px rgba(0, 229, 255, 0.05);
   position: relative;
   z-index: 10;
+}
+
+@media (max-width: 768px) {
+  .login-box {
+    padding: 32px 22px;
+  }
+  .cyber-title {
+    font-size: 24px;
+    letter-spacing: 2px;
+  }
+  .login-header {
+    margin-bottom: 28px;
+  }
 }
 
 /* 科技风四角装饰线 */

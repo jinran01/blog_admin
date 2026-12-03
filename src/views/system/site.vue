@@ -40,12 +40,12 @@
             </template>
 
             <el-row :gutter="20">
-              <el-col :span="12">
+              <el-col :xs="24" :sm="12">
                 <el-form-item label="网站名称 (Site Name)" prop="siteName" required>
                   <el-input v-model="configForm.siteName" placeholder="如：极客聚合后台管理系统" maxlength="50" />
                 </el-form-item>
               </el-col>
-              <el-col :span="12">
+              <el-col :xs="24" :sm="12">
                 <el-form-item label="站点域名 (Domain)" prop="siteDomain" required>
                   <el-input v-model="configForm.siteDomain" placeholder="如：https://admin.geek.com" />
                 </el-form-item>
@@ -53,12 +53,12 @@
             </el-row>
 
             <el-row :gutter="20">
-              <el-col :span="12">
+              <el-col :xs="24" :sm="12">
                 <el-form-item label="备案号 (ICP)" prop="icpRecord">
                   <el-input v-model="configForm.icpRecord" placeholder="如：京ICP备2026xxxx号-1" />
                 </el-form-item>
               </el-col>
-              <el-col :span="12">
+              <el-col :xs="24" :sm="12">
                 <el-form-item label="公安联网备案" prop="policeRecord">
                   <el-input v-model="configForm.policeRecord" placeholder="如：京公网安备 110xxxxx号" />
                 </el-form-item>
@@ -66,7 +66,7 @@
             </el-row>
 
             <el-row :gutter="20">
-              <el-col :span="12">
+              <el-col :xs="24" :sm="12">
                 <el-form-item label="开站建站时间 (Establish Date)" prop="createSiteTime">
                   <el-date-picker
                       v-model="configForm.createSiteTime"
@@ -77,7 +77,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col :span="12">
+              <el-col :xs="24" :sm="12">
                 <el-form-item label="版权所有宣告 (Copyright)" prop="copyright">
                   <el-input v-model="configForm.copyright" placeholder="如：Copyright © 2026 GeekTeam." />
                 </el-form-item>
@@ -279,7 +279,8 @@
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {ChatDotSquare, Check, Monitor, Notification, Picture, Refresh, Search, Setting} from '@element-plus/icons-vue'
-import {getConfig, getOSSSignatureAPI, saveConfig} from "@/api/system.js";
+import {getConfig, saveConfig} from "@/api/system.js";
+import { uploadToOSS } from '@/utils/oss'
 
 const configFormRef = ref(null)
 const loading = ref(false)
@@ -320,43 +321,11 @@ const configRules = reactive({
   adminEmail: [{ type: 'email', message: '请输入正确的电子邮箱格式', trigger: 'blur' }]
 })
 
-// ================== 🎯 核心：前端获取签名并直传 OSS 逻辑 ==================
-const uploadFileToOssViaPolicy = async (file) => {
-  // 1. 向后端请求 OSS 签名凭证
-  const policyRes = await getOSSSignatureAPI({ type: 'image' })
-  // 假设后端返回的标准结构里包含：host(存储桶外网地址), policy, signature, accessId, dir(指定上传目录)
-  const credentials = policyRes.params || policyRes
-
-  const { host, policy, signature, OSSAccessKeyId, dir } = credentials
-
-  // 2. 动态生成文件名，防止重名覆盖（这里简单用时间戳+随机数，也可以保留原后缀）
-  const suffix = file.name.substring(file.name.lastIndexOf('.'))
-  const filename = `${dir}${new Date().getTime()}_${Math.floor(Math.random() * 10000)}${suffix}`
-  // 3. 严格按照阿里云 OSS 要求组装 FormData
-  // ⚠️ 注意：file 必须是表单的最后一项，顺序不能错！
-  const formData = new FormData()
-  formData.append('key', filename)                       // 存储在 OSS 的完整路径
-  formData.append('policy', policy)                     // 策略
-  formData.append('OSSAccessKeyId', OSSAccessKeyId)           // 签名
-  formData.append('success_action_status', '200')       // 让 OSS 成功时返回 200 状态码
-  formData.append('Signature', signature)               // 签名
-  formData.append('file', file)                         // 真实的二机制文件对象
-
-  // 4. 直接向阿里云 OSS 的 Host 地址发起 Post 请求
-  await fetch(host, { method: 'POST', body: formData }, {
-    headers: { 'Content-Type': 'multipart/form-data' }
-  })
-
-  // 5. 拼接出最终可公开访问的图片绝对 URL 地址并返回
-  // 有的项目 host 不带协议，需要注意拼上 https://
-  return host.endsWith('/') ? `${host}${filename}` : `${host}/${filename}`
-}
-
 // 🎯 处理 LOGO 上传与回显
 const handleLogoUpload = async (options) => {
   logoUploading.value = true
   try {
-    const imgUrl = await uploadFileToOssViaPolicy(options.file)
+    const { url: imgUrl } = await uploadToOSS(options.file, 'image')
     if (imgUrl) {
       configForm.siteLogo = imgUrl // 驱动页面实时回显
       ElMessage.success('LOGO 签名直传成功')
@@ -373,7 +342,7 @@ const handleLogoUpload = async (options) => {
 const handleBannerUpload = async (options) => {
   bannerUploading.value = true
   try {
-    const imgUrl = await uploadFileToOssViaPolicy(options.file)
+    const { url: imgUrl } = await uploadToOSS(options.file, 'image')
     if (imgUrl) {
       configForm.homeBackgroundImage = imgUrl // 驱动页面实时回显
       ElMessage.success('主页背景图签名直传成功')
@@ -598,5 +567,28 @@ onMounted(() => { fetchSiteConfig() })
   font-weight: 500 !important;
   padding-bottom: 4px !important;
   font-size: 13px !important;
+}
+
+@media (max-width: 768px) {
+  .site-config-container {
+    padding: 0;
+  }
+  .control-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .control-toolbar .right-btn-group {
+    width: 100%;
+    display: flex;
+    gap: 8px;
+  }
+  .control-toolbar .right-btn-group .el-button {
+    flex: 1;
+    margin-left: 0;
+  }
+  .switch-item {
+    gap: 12px;
+  }
 }
 </style>

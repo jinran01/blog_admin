@@ -243,7 +243,7 @@
               <span class="header-text">服务器环境配置 (Server Environment)</span>
             </div>
           </template>
-          <el-descriptions :column="2" border size="small">
+          <el-descriptions :column="isMobile ? 1 : 2" border size="small">
             <el-descriptions-item label="系统架构" label-align="right" align="center">
               {{ serverMetrics.osArch || 'Linux x86_64' }}
             </el-descriptions-item>
@@ -276,10 +276,13 @@
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Cpu, Odometer, Platform, Refresh, Delete, Timer } from '@element-plus/icons-vue'
-import * as echarts from 'echarts'
+import echarts from '@/utils/echarts'
 
 // 🎯 导入真实的后端对接 API 契约方法
 import { getSystemMetricsAPI, triggerBackendGCAPI } from '@/api/monitor'
+import { useDevice } from '@/composables/useDevice'
+
+const { isMobile } = useDevice()
 
 // 1. 初始化模拟及真实运行期硬件度量对象
 const serverMetrics = reactive({
@@ -894,5 +897,48 @@ onUnmounted(() => {
 
 .uptime-icon {
   font-size: 15px;
+}
+
+@media (max-width: 768px) {
+  .monitor-container {
+    padding: 0;
+  }
+  .monitor-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+  }
+  .header-right {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .metric-card {
+    margin-bottom: 12px;
+  }
+  .card-inner {
+    flex-direction: column;
+    gap: 12px;
+    padding: 8px 4px;
+  }
+  .metric-gauge-wrapper {
+    margin-right: 0;
+  }
+  .metric-details {
+    width: 100%;
+  }
+  .chart-row > .el-col:first-child,
+  .bottom-row > .el-col:first-child {
+    margin-bottom: 16px;
+  }
+  .chart-box {
+    height: 240px;
+  }
+  .disk-meta {
+    flex-direction: column;
+    gap: 4px;
+  }
 }
 </style>

@@ -68,7 +68,7 @@
         </el-table-column>
 
         <!-- 动作操作栏 -->
-        <el-table-column label="操作" width="200" align="center" fixed="right">
+        <el-table-column label="操作" width="200" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="{ row }">
             <el-button type="warning" link :icon="Edit" @click="handleEditCategory(row)">
               编辑
@@ -141,6 +141,9 @@ import {
   deleteCategoryAPI,
   getCategoryListAPI
 } from '@/api/category'
+import { useDevice } from '@/composables/useDevice'
+
+const { isMobile } = useDevice()
 
 const queryFormRef = ref(null)
 const categoryFormRef = ref(null)

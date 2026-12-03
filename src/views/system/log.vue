@@ -111,7 +111,7 @@
           </template>
         </el-table-column>
         <el-table-column label="操作时间" prop="createTime" width="180" align="center" />
-        <el-table-column label="操作" width="120" align="center" fixed="right">
+        <el-table-column label="操作" width="120" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="{ row }">
             <el-button type="primary" link :icon="Document" @click="handleViewDetail(row)">
               详情
@@ -123,7 +123,7 @@
       <!-- 分页组件 -->
       <div class="pagination-container">
         <el-pagination
-            v-model:current-page="queryParams.pageNum"
+            v-model:current-page="queryParams.current"
             v-model:page-size="queryParams.size"
             :page-sizes="[10, 20, 50, 100]"
             layout="total, sizes, prev, pager, next, jumper"
@@ -188,6 +188,9 @@ import { Search, Refresh, Delete, Document, WarnTriangleFilled } from '@element-
 // 💡 导入对应的日志 API
 // 需要您确保已在 src/api/system.js 或对应接口文件中定义了相关接口
 import { getSysLogListAPI,deleteLogByIdsAPI,cleanLogAPI} from '@/api/system'
+import { useDevice } from '@/composables/useDevice'
+
+const { isMobile } = useDevice()
 
 const queryFormRef = ref(null)
 const loading = ref(false)

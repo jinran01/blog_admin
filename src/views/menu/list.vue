@@ -108,7 +108,7 @@
         </el-table-column>
 
         <!-- 动作操作栏 -->
-        <el-table-column label="操作" width="220" align="center" fixed="right">
+        <el-table-column label="操作" width="220" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="{ row }">
             <el-button
                 type="primary"
@@ -142,8 +142,8 @@
           ref="menuFormRef"
           :model="menuForm"
           :rules="menuRules"
-          label-width="110px"
-          label-position="right"
+          :label-width="isMobile ? undefined : '110px'"
+          :label-position="isMobile ? 'top' : 'right'"
       >
         <el-row :gutter="15">
           <!-- 上级菜单树型下拉选择 -->
@@ -163,42 +163,42 @@
           </el-col>
 
           <!-- 菜单标题 (侧边栏文字) -->
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="菜单标题" prop="title">
               <el-input v-model="menuForm.title" placeholder="如：文章列表" maxlength="50" />
             </el-form-item>
           </el-col>
 
           <!-- 路由唯一 Name 属性 -->
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="路由 Name" prop="name">
               <el-input v-model="menuForm.name" placeholder="前端路由name，如：ArticleList" />
             </el-form-item>
           </el-col>
 
           <!-- 路由路径 (Path) -->
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="路由路径" prop="path">
               <el-input v-model="menuForm.path" placeholder="如：/article/list" />
             </el-form-item>
           </el-col>
 
           <!-- 物理页面组件路径 (Component) -->
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="组件物理路径" prop="component">
               <el-input v-model="menuForm.component" placeholder="如：views/article/list" />
             </el-form-item>
           </el-col>
 
           <!-- 排序权重数字 (越小越靠前) -->
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="显示排序" prop="sortNum">
               <el-input-number v-model="menuForm.sortNum" :min="0" :max="9999" style="width: 100%" />
             </el-form-item>
           </el-col>
 
           <!-- 状态：是否在侧边栏显示 (is_hidden) -->
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="侧栏显示状态" prop="isHidden">
               <el-radio-group v-model="menuForm.isHidden">
                 <el-radio :value="0">启用</el-radio>
@@ -249,6 +249,9 @@ import {
   saveOrUpdateMenuAPI,
   deleteMenuAPI
 } from '@/api/menu'
+import { useDevice } from '@/composables/useDevice'
+
+const { isMobile } = useDevice()
 
 const queryFormRef = ref(null)
 const menuFormRef = ref(null)
@@ -438,19 +441,6 @@ const handleDeleteMenu = (row) => {
 onMounted(() => {
   fetchMenuTree()
 })
-</script>
-
-<script>
-// 🎯 核心亮点：批量将 Element Plus 图标组件注册到当前应用上下文，保证 <component :is="item.icon" /> 可以动态无阻碍解包展示
-import * as ElementPlusIconsVue from '@element-plus/icons-vue'
-
-export default {
-  beforeCreate() {
-    for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
-      this.$.appContext.components[key] = component
-    }
-  }
-}
 </script>
 
 <style scoped>

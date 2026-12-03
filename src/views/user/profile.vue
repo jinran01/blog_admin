@@ -166,14 +166,17 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { resetDynamicRoutes } from '@/router'
+import { useUserStore } from '@/store/user'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Upload, Lock } from '@element-plus/icons-vue'
 
 // 🎯 导入接口契约
-import { getOSSSignatureAPI } from '@/api/system'
 import { getUserProfileAPI, updateProfileAPI, updatePasswordAPI } from '@/api/user'
+import { getOssHost, getAbsoluteUrl, uploadToOSS } from '@/utils/oss'
 
 const router = useRouter()
+const userStore = useUserStore()
 
 const basicFormRef = ref(null)
 const passwordFormRef = ref(null)
@@ -210,7 +213,7 @@ const passwordForm = reactive({
 const basicRules = reactive({
   nickname: [
     { required: true, message: '用户昵称不能为空', trigger: 'blur' },
-    { min: 2, max: 20, message: '昵称长度应在 2 至 20 个字符之间', trigger: 'blur' }
+    { min: 1, max: 30, message: '昵称长度应在 1 至 30 个字符之间', trigger: 'blur' }
   ],
   phone: [
     { pattern: /^1[3-9]\d{9}$/, message: '请输入合法的11位手机号码', trigger: 'blur' }
@@ -244,44 +247,6 @@ const passwordRules = reactive({
   ]
 })
 
-// ================== 🎯 路径与资源上传引擎 ==================
-
-// 相对路径转换绝对 URL（用于头像在本地完美加载）
-const getAbsoluteUrl = (path) => {
-  if (!path) return ''
-  if (path.startsWith('http') || path.startsWith('data:')) return path
-  return `${ossHost.value}/${path}`
-}
-
-// OSS 文件直传引擎
-const uploadToOSS = async (file) => {
-  try {
-    const signatureRes = await getOSSSignatureAPI({ type: 'image' })
-    const { OSSAccessKeyId, policy, signature, dir, host } = signatureRes.params
-    ossHost.value = host
-
-    const suffix = file.name.substring(file.name.lastIndexOf('.'))
-    const randomName = `${new Date().getTime()}_${Math.floor(Math.random() * 10000)}`
-    const key = `${dir}${randomName}${suffix}`
-
-    const formData = new FormData()
-    formData.append('key', key)
-    formData.append('OSSAccessKeyId', OSSAccessKeyId)
-    formData.append('policy', policy)
-    formData.append('Signature', signature)
-    formData.append('success_action_status', '200')
-    formData.append('file', file)
-
-    const response = await fetch(host, { method: 'POST', body: formData })
-    if (response.status === 200) {
-      return { url: `${host}/${key}`, key: key }
-    }
-    throw new Error('OSS直传拒绝')
-  } catch (error) {
-    throw new Error('直传授权异常')
-  }
-}
-
 // 变更头像事件
 const handleAvatarChange = async (uploadFile) => {
   const rawFile = uploadFile.raw
@@ -295,7 +260,7 @@ const handleAvatarChange = async (uploadFile) => {
 
   pageLoading.value = true
   try {
-    const uploadResult = await uploadToOSS(rawFile)
+    const uploadResult = await uploadToOSS(rawFile, 'image')
     userForm.avatar = uploadResult.key // 保存相对路径给表单对象
 
     // 🎯 核心交互亮点：自动调用更新接口，保存新头像
@@ -364,8 +329,8 @@ const handleSavePassword = () => {
               confirmButtonText: '确定',
               type: 'success',
               callback: () => {
-                localStorage.removeItem('blog_token')
-                localStorage.removeItem('blog_userInfo')
+                userStore.clearAuth()
+                resetDynamicRoutes()
                 router.push('/login')
               }
             }
@@ -417,8 +382,7 @@ const fetchUserProfile = async () => {
 
 onMounted(async () => {
   try {
-    const sig = await getOSSSignatureAPI({ type: 'image' })
-    ossHost.value = sig.params.host
+    ossHost.value = await getOssHost()
   } catch (e) {
     console.error('加载OSS上传域失败:', e)
   }
@@ -621,5 +585,17 @@ onMounted(async () => {
   box-shadow: 0 4px 12px rgba(245, 108, 108, 0.15);
   height: 40px;
   padding: 0 24px;
+}
+
+@media (max-width: 768px) {
+  .profile-container {
+    padding: 0;
+  }
+  .layout-main {
+    margin-top: 14px;
+  }
+  .settings-card {
+    padding: 8px 12px;
+  }
 }
 </style>

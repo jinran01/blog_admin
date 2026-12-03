@@ -64,7 +64,7 @@
         </el-table-column>
 
         <!-- 动作操作栏 -->
-        <el-table-column label="操作" width="200" align="center" fixed="right">
+        <el-table-column label="操作" width="200" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="{ row }">
             <el-button type="warning" link :icon="Edit" @click="handleEditTag(row)">
               编辑
@@ -132,6 +132,9 @@ import { Search, Refresh, Plus, Edit, Delete } from '@element-plus/icons-vue'
 
 // 🎯 导入前端标签 API 模块，加入 getTagsAPI 用于获取全量标签比对
 import { getTagPageAPI, saveOrUpdateTagAPI, deleteTagAPI, getTagsAPI } from '@/api/tag'
+import { useDevice } from '@/composables/useDevice'
+
+const { isMobile } = useDevice()
 
 const queryFormRef = ref(null)
 const tagFormRef = ref(null)

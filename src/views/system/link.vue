@@ -37,14 +37,14 @@
         <el-table-column label="原因" prop="reason" show-overflow-tooltip align="center" />
         <el-table-column label="状态" width="110" align="center">
           <template #default="scope">
-            <el-tag :type="statusMap[scope.row.status].type">
-              {{ statusMap[scope.row.status].text }}
+            <el-tag :type="statusMap[scope.row.status]?.type || 'info'">
+              {{ statusMap[scope.row.status]?.text || '未知' }}
             </el-tag>
           </template>
         </el-table-column>
         <el-table-column label="创建时间" prop="createTime" width="170" align="center" />
 
-        <el-table-column label="操作" width="220" align="center" fixed="right">
+        <el-table-column label="操作" width="220" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="scope">
             <span v-if="scope.row.status === 0">
               <el-button size="small" type="success" icon="Check" @click="handleApprove(scope.row, 1)">通过</el-button>
@@ -85,7 +85,7 @@
         <el-form-item label="排序权重" prop="sort">
           <el-input-number v-model="form.sort" :min="0" :max="999" />
         </el-form-item>
-        <el-form-item label="审核说明" prop="linkIntro">
+        <el-form-item label="审核说明" prop="reason">
           <el-input v-model="form.reason" type="textarea" placeholder="填写审批通过寄语或拒绝原因" />
         </el-form-item>
       </el-form>
@@ -102,8 +102,10 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import axios from 'axios'
-import {deleteLinkAPI, getLinkPageAPI, updateLinkAPI} from "@/api/friendLink.js"; // 💡 也可以换成你二次封装的 request.js
+import {deleteLinkAPI, getLinkPageAPI, updateLinkAPI} from "@/api/friendLink.js";
+import { useDevice } from '@/composables/useDevice'
+
+const { isMobile } = useDevice()
 
 // 状态映射表
 const statusMap = {
@@ -112,9 +114,18 @@ const statusMap = {
   2: { text: '已拒绝', type: 'danger' }
 }
 
+const formRef = ref(null)
 const loading = ref(false)
 const linkList = ref([])
 const total = ref(0)
+
+const rules = reactive({
+  linkName: [{ required: true, message: '请输入网站名称', trigger: 'blur' }],
+  linkUrl: [
+    { required: true, message: '请输入网站链接', trigger: 'blur' },
+    { type: 'url', message: '请输入合法的 URL 地址', trigger: 'blur' }
+  ]
+})
 
 // 对应后端的 LinkQueryParam 分页传参
 const queryParams = reactive({
@@ -190,6 +201,10 @@ const handleEdit = (row) => {
 
 // 2. 提交审批或编辑
 const submitForm = async () => {
+  if (formRef.value) {
+    const valid = await formRef.value.validate().catch(() => false)
+    if (!valid) return
+  }
   try {
     await updateLinkAPI(form.value) // ✨ 变得极度清爽
     ElMessage.success('操作成功！')

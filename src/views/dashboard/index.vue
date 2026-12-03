@@ -151,8 +151,8 @@ import { useUserStore } from '@/store/user'
 import { getDashboardStatsAPI } from '@/api/dashboard'
 import { Document, View, ChatLineSquare, UserFilled, EditPen, Picture, ChatDotRound, User } from '@element-plus/icons-vue'
 
-// 🎯 采用标准稳定、开箱即用的完整 ECharts 引入方式
-import * as echarts from 'echarts'
+// 按需引入 ECharts（大幅减小打包体积）
+import echarts from '@/utils/echarts'
 
 const userStore = useUserStore()
 const loading = ref(false)
@@ -186,15 +186,14 @@ const visitorData = ref([
   { name: '北京', value: 1240 },
   { name: '广东', value: 954 },
   { name: '上海', value: 812 },
-  { title: '浙江', value: 720 },
-  { value: 650, name: '江苏' },
-  { value: 432, name: '浙江' },
-  { value: 310, name: '四川' },
-  { value: 280, name: '湖北' },
-  { value: 195, name: '山东' },
-  { value: 154, name: '福建' },
-  { value: 98, name: '湖南' },
-  { value: 85, name: '河南' }
+  { name: '浙江', value: 720 },
+  { name: '江苏', value: 650 },
+  { name: '四川', value: 310 },
+  { name: '湖北', value: 280 },
+  { name: '山东', value: 195 },
+  { name: '福建', value: 154 },
+  { name: '湖南', value: 98 },
+  { name: '河南', value: 85 }
 ])
 
 // 提取前五作为最近最热分类
@@ -494,17 +493,17 @@ const loadDashboardData = async () => {
       }
       // 注意：如果是图表数据（trendData 和 categoryData），你需要在这里拿到数据后，
       // 再调用 initCharts()，并将数据作为参数传入以动态渲染 ECharts。
-      if (data.categoryData){
-        if (categoryChartInstance){
+      if (data.categoryData) {
+        if (categoryChartInstance) {
           categoryChartInstance.setOption({
             series: [{
-              // name: '全国访客分布',
-              data: await data.categoryData // 把新数据灌进去
+              data: data.categoryData
             }]
           })
         }
-      if (data.trendData)
-        if (trendChartInstance){
+      }
+      if (data.trendData) {
+        if (trendChartInstance) {
           trendChartInstance.setOption({
             xAxis: { type: 'category', boundaryGap: false, data: data.trendData.dates },
             series: [
@@ -513,7 +512,6 @@ const loadDashboardData = async () => {
             ]
           })
         }
-
       }
     }
   } catch (e) {
@@ -521,10 +519,10 @@ const loadDashboardData = async () => {
   }
 }
 
-onMounted(() => {
-  loadDashboardData()
+onMounted(async () => {
   initCharts()
-  initChinaMap()
+  await initChinaMap()
+  await loadDashboardData()
 
   // 启动实时时钟，以 1000ms（一秒）为周期更新本地 now 的时间流
   clockTimer = setInterval(() => {
@@ -705,5 +703,43 @@ onUnmounted(() => {
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   filter: drop-shadow(0 2px 8px rgba(168, 85, 247, 0.2));
+}
+
+@media (max-width: 768px) {
+  .dashboard-container {
+    padding: 0;
+  }
+  .welcome-section {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px;
+    margin-bottom: 16px;
+  }
+  .welcome-text h2 {
+    font-size: 18px;
+  }
+  .digital-clock-box {
+    align-items: flex-start;
+  }
+  .clock-time {
+    font-size: 24px;
+  }
+  .metric-card {
+    margin-bottom: 12px;
+  }
+  .chart-row > .el-col:first-child,
+  .bottom-row > .el-col:first-child {
+    margin-bottom: 16px;
+  }
+  .chart-box {
+    height: 260px;
+  }
+  .map-chart-box {
+    height: 280px;
+  }
+  .rank-col {
+    margin-top: 12px;
+  }
 }
 </style>

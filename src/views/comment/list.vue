@@ -31,7 +31,7 @@
         <el-table-column label="发表用户" width="160">
           <template #default="scope">
             <div style="display: flex; align-items: center; gap: 10px">
-              <el-avatar :size="30" :src="scope.row.avatar.startsWith('http')?scope.row.avatar:ossHost + '/' +scope.row.avatar" icon="UserFilled" />
+              <el-avatar :size="30" :src="getAvatarUrl(scope.row.avatar)" icon="UserFilled" />
               <span style="font-weight: 500;">{{ scope.row.nickname }}</span>
             </div>
           </template>
@@ -58,7 +58,7 @@
 
         <el-table-column label="发表时间" prop="createTime" width="170" align="center" />
 
-        <el-table-column label="操作" width="220" align="center" fixed="right">
+        <el-table-column label="操作" width="220" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="scope">
             <span v-if="scope.row.status === 0">
               <el-button size="small" type="success" icon="Check" @click="handleAudit(scope.row.id, 1)">通过</el-button>
@@ -91,7 +91,10 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getCommentPageAPI, auditCommentAPI, deleteCommentAPI } from '@/api/comment'
-import {getOSSSignatureAPI} from "@/api/system.js";
+import { useDevice } from '@/composables/useDevice'
+import { getOssHost, getAbsoluteUrl } from '@/utils/oss'
+
+const { isMobile } = useDevice()
 
 // 状态字典映射
 const statusMap = {
@@ -114,6 +117,8 @@ const queryParams = reactive({
   nickname: ''
 })
 
+const getAvatarUrl = (avatar) => getAbsoluteUrl(avatar)
+
 // 1. 加载分页数据
 const getList = async () => {
   loading.value = true
@@ -122,7 +127,7 @@ const getList = async () => {
     commentList.value = res.records
     total.value = res.total
   } catch (err) {
-    ElMessage.error('获取监控数据异常')
+    ElMessage.error('获取评论数据异常')
   } finally {
     loading.value = false
   }
@@ -175,9 +180,7 @@ const handleDelete = (row) => {
 onMounted(async () => {
   await getList()
   try {
-    //TODO 改为获取oss-host
-    const sig = await getOSSSignatureAPI({ type: 'image' })
-    ossHost.value = sig.params.host
+    ossHost.value = await getOssHost()
   } catch (e) {
     console.error('加载OSS上传域失败:', e)
   }

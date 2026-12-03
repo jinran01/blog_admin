@@ -101,7 +101,7 @@
         <el-table-column label="创建时间" prop="createTime" width="160" align="center" />
 
         <!-- 动作操作栏 -->
-        <el-table-column label="操作" width="220" align="center" fixed="right">
+        <el-table-column label="操作" width="220" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="{ row }">
             <el-button type="primary" link :icon="Plus" @click="handleAddPermission(row)">
               新增子项
@@ -151,28 +151,28 @@
           </el-col>
 
           <!-- 权限名称 -->
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="权限展示名称" prop="name" required>
               <el-input v-model="permissionForm.name" placeholder="如：文章物理删除" maxlength="50" />
             </el-form-item>
           </el-col>
 
           <!-- 权限标识代码 -->
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="权限唯一标识 (Permission Code)" prop="permissionCode" required>
               <el-input v-model="permissionForm.permissionCode" placeholder="如：article:delete" maxlength="64" />
             </el-form-item>
           </el-col>
 
           <!-- 🎯 新增配置：请求路径 -->
-          <el-col :span="14">
+          <el-col :xs="24" :sm="14">
             <el-form-item label="后端 API 请求路径 (URI)" prop="uri" required>
               <el-input v-model="permissionForm.uri" placeholder="如：/article/* (支持双星通配符)" maxlength="255" />
             </el-form-item>
           </el-col>
 
           <!-- 🎯 新增配置：请求方法 -->
-          <el-col :span="10">
+          <el-col :xs="24" :sm="10">
             <el-form-item label="HTTP 请求方式" prop="method">
               <el-select v-model="permissionForm.method" placeholder="不限制 (*)" style="width: 100%">
                 <el-option label="所有方式 (*)" value="*" />
@@ -221,6 +221,9 @@ import {
   saveOrUpdatePermissionAPI,
   deletePermissionAPI
 } from '@/api/permission'
+import { useDevice } from '@/composables/useDevice'
+
+const { isMobile } = useDevice()
 
 const queryFormRef = ref(null)
 const permissionFormRef = ref(null)

@@ -1,25 +1,67 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import path from 'path'
+import Components from 'unplugin-vue-components/vite'
+import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
-export default defineConfig({
-    plugins: [vue()],
-    base: '/',
-    resolve: {
-        alias: {
-            '@': path.resolve(__dirname, './src') // 配置 @ 指向 src 目录
-        }
-    },
-    server: {
-        host: '0.0.0.0', // 允许局域网访问
-        port: 5173,
-        proxy: {
-            // 跨域大桥：前端发向 /api/v1 的请求，Vite 会偷偷转给后端的 8080
-            '/api/v1': {
-                //上线后修改这里
-                target: 'http://localhost:8080',
-                // target: '',
-                changeOrigin: true
+export default defineConfig(({ mode }) => {
+    const env = loadEnv(mode, process.cwd(), '')
+    const apiPrefix = env.VITE_API_BASE_URL || '/api/v1'
+    const proxyTarget = env.VITE_PROXY_TARGET || 'http://localhost:8080'
+
+    return {
+        plugins: [
+            vue(),
+            Components({
+                dts: false,
+                resolvers: [
+                    ElementPlusResolver({
+                        importStyle: 'css',
+                        directives: true
+                    })
+                ]
+            })
+        ],
+        base: '/',
+        resolve: {
+            alias: {
+                '@': path.resolve(__dirname, './src')
+            }
+        },
+        server: {
+            host: '0.0.0.0',
+            port: 5173,
+            proxy: {
+                [apiPrefix]: {
+                    target: proxyTarget,
+                    changeOrigin: true
+                }
+            }
+        },
+        build: {
+            rolldownOptions: {
+                output: {
+                    codeSplitting: {
+                        groups: [
+                            {
+                                name: 'vue-vendor',
+                                test: /[\\/]node_modules[\\/](vue|vue-router|pinia)[\\/]/
+                            },
+                            {
+                                name: 'element-plus',
+                                test: /[\\/]node_modules[\\/](element-plus|@element-plus)[\\/]/
+                            },
+                            {
+                                name: 'echarts',
+                                test: /[\\/]node_modules[\\/](echarts|zrender)[\\/]/
+                            },
+                            {
+                                name: 'md-editor',
+                                test: /[\\/]node_modules[\\/]md-editor-v3[\\/]/
+                            }
+                        ]
+                    }
+                }
             }
         }
     }

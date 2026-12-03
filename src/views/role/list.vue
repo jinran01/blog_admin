@@ -71,7 +71,7 @@
         <el-table-column label="创建时间" prop="createTime" width="180" align="center" />
 
         <!-- 动作操作栏：🎯 已经完美解耦为：分配菜单、分配权限 两个平行操作 -->
-        <el-table-column label="操作" width="340" align="center" fixed="right">
+        <el-table-column label="操作" width="340" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="{ row }">
             <el-button type="primary" link :icon="Menu" @click="handleAssignMenu(row)">
               分配菜单
@@ -180,7 +180,7 @@
       </div>
       <template #footer>
         <div class="drawer-footer-buttons">
-          <el-button @click="drawerVisible = false">取 消</el-button>
+          <el-button @click="menuDrawerVisible = false">取 消</el-button>
           <el-button type="primary" :loading="menuSubmitLoading" @click="submitRoleMenus">
             保存菜单配置
           </el-button>
@@ -245,6 +245,9 @@ import {
 // 导入菜单树与全新权限树数据源
 import { getMenuTreeListAPI } from '@/api/menu'
 import { getPermissionTreeAPI } from '@/api/permission' // 🎯 引入自关联权限树 API
+import { useDevice } from '@/composables/useDevice'
+
+const { isMobile } = useDevice()
 
 const queryFormRef = ref(null)
 const roleFormRef = ref(null)

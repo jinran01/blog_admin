@@ -346,20 +346,18 @@ const handleSavePassword = () => {
 
 // ================== 🎯 视图与缓存实时同步 ==================
 
-// 修改成功后，回写更新 localStorage
+// 修改成功后，统一通过 Pinia Store 同步，Header 等视图会自动响应更新
 const syncLocalUserInfo = () => {
-  const cachedUserInfoStr = localStorage.getItem('blog_userInfo')
-  if (cachedUserInfoStr) {
-    const cachedUserInfo = JSON.parse(cachedUserInfoStr)
-    cachedUserInfo.nickname = userForm.nickname
-    // 写入绝对地址或相对路径，依赖您全局布局中的渲染方式，这里和 detail.vue 统一保存相对
-    cachedUserInfo.avatar = userForm.avatar
-    localStorage.setItem('blog_userInfo', JSON.stringify(cachedUserInfo))
-
-    // 💡 提示：这里可利用全局事件总线 mitt 或 pinia state 抛出事件，使 home.vue 头像瞬间同步，而无需硬刷新
-    // 如果没有使用 mitt，可通过极轻量的 dispatchEvent 通知 window：
-    window.dispatchEvent(new CustomEvent('userInfoUpdated'))
-  }
+  userStore.setUserInfo({
+    id: userForm.id,
+    username: userForm.username,
+    nickname: userForm.nickname,
+    phone: userForm.phone,
+    email: userForm.email,
+    avatar: userForm.avatar,
+    roleName: userForm.roleName,
+    createTime: userForm.createTime
+  })
 }
 
 // 初始化加载个人资料
@@ -370,10 +368,9 @@ const fetchUserProfile = async () => {
     Object.assign(userForm, res)
   } catch (error) {
     console.error('获取个人资料失败:', error)
-    // 降级兜底：从 localStorage 中拉取粗略信息，防止接口挂了页面空白
-    const cached = localStorage.getItem('blog_userInfo')
-    if (cached) {
-      Object.assign(userForm, JSON.parse(cached))
+    // 降级兜底：从 Store 中拉取缓存信息，防止接口挂了页面空白
+    if (userStore.userInfo && Object.keys(userStore.userInfo).length > 0) {
+      Object.assign(userForm, userStore.userInfo)
     }
   } finally {
     pageLoading.value = false

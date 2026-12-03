@@ -71,13 +71,14 @@
 
 <script setup>
 import { ref, reactive } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
 import { loginAPI } from '@/api/auth'
 import { useUserStore } from '@/store/user'
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 const loginFormRef = ref(null)
 const loading = ref(false)
@@ -110,7 +111,7 @@ const handleLogin = () => {
           username: res.username,
           nickname: res.nickname,
           avatar: res.avatar
-        })
+        }, true)
 
         ElMessage({
           message: res.nickname!=null?`访问授权成功。欢迎回来, ${res.nickname}。`:`访问授权成功。欢迎回来, ${res.username}。`,
@@ -118,7 +119,12 @@ const handleLogin = () => {
           customClass: 'cyber-toast'
         })
 
-        router.push('/')
+        // 仅允许站内相对路径回跳，防止开放重定向
+        const rawRedirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+        const safeRedirect = rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') && !rawRedirect.startsWith('/login')
+          ? rawRedirect
+          : '/'
+        router.push(safeRedirect)
       } catch (error) {
         console.error('认证被拒绝', error)
       } finally {

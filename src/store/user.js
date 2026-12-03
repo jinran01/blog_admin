@@ -3,12 +3,26 @@ import { ref } from 'vue'
 import { updateProfileAPI } from '@/api/user'
 
 /**
+ * 安全解析本地缓存的用户信息，防止异常 JSON 导致应用启动白屏
+ */
+const parseStoredUserInfo = () => {
+    try {
+        const raw = localStorage.getItem('blog_userInfo')
+        const parsed = raw ? JSON.parse(raw) : {}
+        return parsed && typeof parsed === 'object' ? parsed : {}
+    } catch {
+        localStorage.removeItem('blog_userInfo')
+        return {}
+    }
+}
+
+/**
  * 全局用户身份与安全控制 Store
  */
 export const useUserStore = defineStore('user', () => {
     // 1. 响应式状态：初始从 localStorage 中安全复水
     const token = ref(localStorage.getItem('blog_token') || '')
-    const userInfo = ref(JSON.parse(localStorage.getItem('blog_userInfo') || '{}'))
+    const userInfo = ref(parseStoredUserInfo())
 
     /**
      * 设定 Token 并同步落盘
@@ -20,17 +34,22 @@ export const useUserStore = defineStore('user', () => {
 
     /**
      * 设定用户信息并同步落盘
+     * @param {Object} info 用户信息片段或全量对象
+     * @param {boolean} replace 是否全量覆盖（登录切换账号时建议为 true，防止残留旧账号字段）
      */
-    const setUserInfo = (info) => {
+    const setUserInfo = (info = {}, replace = false) => {
+        const base = replace ? {} : userInfo.value
+        const pick = (key) => (info[key] !== undefined ? info[key] : base[key])
+
         userInfo.value = {
-            id: info.id || userInfo.value.id,
-            username: info.username || userInfo.value.username,
-            nickname: info.nickname || userInfo.value.nickname,
-            avatar: info.avatar || userInfo.value.avatar,
-            phone: info.phone || userInfo.value.phone,
-            email: info.email || userInfo.value.email,
-            roleName: info.roleName || userInfo.value.roleName,
-            createTime: info.createTime || userInfo.value.createTime
+            id: pick('id'),
+            username: pick('username'),
+            nickname: pick('nickname'),
+            avatar: pick('avatar'),
+            phone: pick('phone'),
+            email: pick('email'),
+            roleName: pick('roleName'),
+            createTime: pick('createTime')
         }
         localStorage.setItem('blog_userInfo', JSON.stringify(userInfo.value))
     }

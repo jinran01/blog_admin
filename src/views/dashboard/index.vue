@@ -126,9 +126,9 @@
               <el-icon class="nav-icon purple"><EditPen /></el-icon>
               <span>发布文章</span>
             </div>
-            <div class="nav-item" @click="$router.push('/system/resource')">
-              <el-icon class="nav-icon orange"><Picture /></el-icon>
-              <span>素材管理</span>
+            <div class="nav-item" @click="$router.push('/system/site')">
+              <el-icon class="nav-icon orange"><Setting /></el-icon>
+              <span>站点设置</span>
             </div>
             <div class="nav-item" @click="$router.push('/auth/user')">
               <el-icon class="nav-icon blue"><User /></el-icon>
@@ -146,22 +146,25 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { ref, watch, onMounted, onUnmounted, computed } from 'vue'
 import { useUserStore } from '@/store/user'
+import { useAppStore } from '@/store/app'
 import { getDashboardStatsAPI } from '@/api/dashboard'
-import { Document, View, ChatLineSquare, UserFilled, EditPen, Picture, ChatDotRound, User } from '@element-plus/icons-vue'
+import { Document, View, ChatLineSquare, UserFilled, EditPen, Setting, ChatDotRound, User } from '@element-plus/icons-vue'
 
 // 按需引入 ECharts（大幅减小打包体积）
 import echarts from '@/utils/echarts'
 
 const userStore = useUserStore()
-const loading = ref(false)
+const appStore = useAppStore()
 const mapLoading = ref(false)
 
-// 存储图表实例，便于销毁，防止内存泄漏
+// 存储图表实例与容器观察器，便于销毁，防止内存泄漏
 let trendChartInstance = null
 let categoryChartInstance = null
 let mapChartInstance = null
+let chartResizeObserver = null
+let isMapFallbackBar = false
 
 // 🎯 实时时钟核心状态定义
 const now = ref(new Date())
@@ -175,36 +178,9 @@ const metricCards = ref([
   { title: '活跃用户', value: '0', icon: UserFilled, bgColor: '#fff0f6', color: '#eb2f96' }
 ])
 
-const recentArticles = ref([
-  { title: 'Spring Boot 3.4 实战：打造高性能个人博客', category: '技术分享', views: 1240, time: '2小时前' },
-  { title: '2024年最受欢迎的前端框架趋势分析', category: '行业动态', views: 856, time: '5小时前' },
-  { title: '深度解析 MyBatis-Plus 自动填充机制', category: '后端开发', views: 2311, time: '1天前' }
-])
+const recentArticles = ref([])
 
-// 🎯 模拟的全国各省份访客热度数据 (实际开发中可通过后端接口动态统计聚合)
-const visitorData = ref([
-  { name: '北京', value: 1240 },
-  { name: '广东', value: 954 },
-  { name: '上海', value: 812 },
-  { name: '浙江', value: 720 },
-  { name: '江苏', value: 650 },
-  { name: '四川', value: 310 },
-  { name: '湖北', value: 280 },
-  { name: '山东', value: 195 },
-  { name: '福建', value: 154 },
-  { name: '湖南', value: 98 },
-  { name: '河南', value: 85 }
-])
-
-// 提取前五作为最近最热分类
-const recentArticlesTags = computed(() => {
-  return recentArticles.value
-})
-
-// 计算属性：供表格及排行榜使用的文章列表
-const recentArticlesList = computed(() => {
-  return recentArticles.value
-})
+const visitorData = ref([])
 
 // 🎯 计算属性：获取活跃前五名省份
 const topProvinces = computed(() => {
@@ -237,7 +213,7 @@ const currentTimeStr = computed(() => {
 
 // 🎯 进度条百分比算法：以第一名的访问量作为 100% 满额基准比例自适应折算
 const calculatePercent = (value) => {
-  if (topProvinces.value.length === 0) return 0
+  if (topProvinces.value.length === 0 || !topProvinces.value[0].value) return 0
   const maxVal = topProvinces.value[0].value
   return Math.round((value / maxVal) * 100)
 }
@@ -248,15 +224,67 @@ const getRankColor = (index) => {
   return colors[index] || '#bfbfbf'
 }
 
-// 监听窗口尺寸变化
+// 响应容器尺寸变化（含侧边栏折叠/展开）
 const handleResize = () => {
   if (trendChartInstance) trendChartInstance.resize()
   if (categoryChartInstance) categoryChartInstance.resize()
   if (mapChartInstance) mapChartInstance.resize()
 }
 
+// 动态同步暗黑/亮色主题到所有 ECharts 实例
+const applyChartsTheme = () => {
+  const isDark = appStore.isDark
+  const textColor = isDark ? '#cfd3dc' : '#666'
+  const splitLineColor = isDark ? '#2b2b2c' : '#f0f0f0'
+
+  if (trendChartInstance) {
+    trendChartInstance.setOption({
+      legend: { textStyle: { color: textColor } },
+      xAxis: { axisLabel: { color: textColor } },
+      yAxis: {
+        axisLabel: { color: textColor },
+        splitLine: { lineStyle: { color: splitLineColor } }
+      }
+    })
+  }
+
+  if (categoryChartInstance) {
+    categoryChartInstance.setOption({
+      series: [{
+        itemStyle: { borderColor: isDark ? '#1d1e1f' : '#fff' }
+      }]
+    })
+  }
+
+  if (mapChartInstance && !isMapFallbackBar) {
+    mapChartInstance.setOption({
+      visualMap: {
+        inRange: {
+          color: isDark
+              ? ['#111b36', '#143066', '#1890ff', '#00e5ff']
+              : ['#e6f7ff', '#bae7ff', '#1890ff', '#0050b3']
+        },
+        textStyle: { color: isDark ? '#fff' : '#666' }
+      },
+      series: [{
+        label: { color: isDark ? '#99a9bf' : '#555' },
+        itemStyle: {
+          borderColor: isDark ? 'rgba(0, 229, 255, 0.2)' : '#fff',
+          areaColor: isDark ? '#0b1630' : '#f5f5f5'
+        }
+      }]
+    })
+  }
+}
+
+watch(() => appStore.isDark, applyChartsTheme)
+
 // 图表初始化
 const initCharts = () => {
+  const isDark = appStore.isDark
+  const textColor = isDark ? '#cfd3dc' : '#666'
+  const splitLineColor = isDark ? '#2b2b2c' : '#f0f0f0'
+
   // 1. 趋势折线图安全初始化
   const trendDom = document.getElementById('trend-chart')
   if (trendDom) {
@@ -266,13 +294,13 @@ const initCharts = () => {
     trendChartInstance = echarts.init(trendDom)
     trendChartInstance.setOption({
       tooltip: { trigger: 'axis' },
-      legend: { data: ['文章发布', '页面浏览'] },
+      legend: { data: ['文章发布', '页面浏览'], textStyle: { color: textColor } },
       grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
-      xAxis: { type: 'category', boundaryGap: false, data: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] },
-      yAxis: { type: 'value' },
+      xAxis: { type: 'category', boundaryGap: false, data: [], axisLabel: { color: textColor } },
+      yAxis: { type: 'value', axisLabel: { color: textColor }, splitLine: { lineStyle: { color: splitLineColor } } },
       series: [
-        { name: '文章发布', type: 'line', smooth: true, data: [12, 19, 15, 22, 18, 25, 21], itemStyle: { color: '#2f54eb' } },
-        { name: '页面浏览', type: 'line', smooth: true, data: [120, 132, 101, 134, 90, 230, 210], itemStyle: { color: '#fa8c16' } }
+        { name: '文章发布', type: 'line', smooth: true, data: [], itemStyle: { color: '#2f54eb' } },
+        { name: '页面浏览', type: 'line', smooth: true, data: [], itemStyle: { color: '#fa8c16' } }
       ]
     })
   }
@@ -292,73 +320,71 @@ const initCharts = () => {
           type: 'pie',
           radius: ['40%', '70%'],
           avoidLabelOverlap: false,
-          itemStyle: { borderRadius: 10, borderColor: '#fff', borderWidth: 2 },
+          itemStyle: { borderRadius: 10, borderColor: isDark ? '#1d1e1f' : '#fff', borderWidth: 2 },
           label: { show: false, position: 'center' },
-          data: [
-            { value: 1048, name: '技术分享' },
-            { value: 735, name: '生活感悟' },
-            { value: 580, name: '行业动态' },
-            { value: 484, name: '后端开发' }
-          ]
+          data: []
         }
       ]
     })
   }
 
-  window.addEventListener('resize', handleResize)
+  if (typeof ResizeObserver !== 'undefined') {
+    chartResizeObserver = new ResizeObserver(handleResize)
+    if (trendDom) chartResizeObserver.observe(trendDom)
+    if (categoryDom) chartResizeObserver.observe(categoryDom)
+  } else {
+    window.addEventListener('resize', handleResize)
+  }
 }
 
-// 🎯 3. 新增：中国地图按需载入并渲染
+// 🎯 3. 中国地图按需载入并渲染
 const initChinaMap = async () => {
   const mapDom = document.getElementById('china-map-chart')
   if (!mapDom) return
 
   mapLoading.value = true
   try {
-    // A. 异步载入公网高精度标准的中国 GeoJSON 地图描述边界协议文件
-    // const response = await fetch('https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json')
-    // if (!response.ok) {
-    //   throw new Error('CORS 限制或 CDN 访问受阻')
-    // }
-    // console.log(response.json());
     const response = await fetch('/static/china.json')
+    if (!response.ok) {
+      throw new Error(`地图资源加载失败: ${response.status}`)
+    }
     const chinaGeoJSON = await response.json()
-    console.log(chinaGeoJSON)
-    // B. 将地图边界数据动态注册给全局 ECharts
     echarts.registerMap('china', chinaGeoJSON)
 
     if (mapChartInstance) {
       mapChartInstance.dispose()
     }
+    isMapFallbackBar = false
     mapChartInstance = echarts.init(mapDom)
+    if (chartResizeObserver) {
+      chartResizeObserver.observe(mapDom)
+    }
 
-    // 判断当前页面是否启用暗黑主题，设置对应的地图背景配色
-    const isDarkTheme = document.documentElement.classList.contains('dark') || localStorage.getItem('vueuse-color-scheme') === 'dark'
+    const isDarkTheme = appStore.isDark
+    const maxVisitor = visitorData.value.reduce((max, item) => Math.max(max, Number(item.value) || 0), 100)
 
     mapChartInstance.setOption({
       tooltip: {
         trigger: 'item',
-        // 🎯 核心补丁：使用自定义函数处理空数据，防止出现 NaN
         formatter: function (params) {
-          // 如果 params.value 是 undefined、null 或者是 NaN，默认给 0
-          let value = params.value;
+          let value = params.value
           if (value === undefined || value === null || isNaN(value)) {
-            value = 0;
+            value = 0
           }
-          return `${params.name}<br/>访问热度：${value} 次`;
+          return `${params.name}<br/>访问热度：${value} 次`
         }
       },
       visualMap: {
         min: 0,
-        max: 1500,
+        max: maxVisitor,
         left: 'left',
         top: 'bottom',
         text: ['高', '低'],
         calculable: true,
         inRange: {
           color: isDarkTheme
-              ? ['#111b36', '#143066', '#1890ff', '#00e5ff'] // 暗黑科技感渐变
-              : ['#e6f7ff', '#bae7ff', '#1890ff', '#0050b3']  // 亮色商务风渐变
+              ? ['#111b36', '#143066', '#1890ff', '#00e5ff']
+              : ['#e6f7ff', '#bae7ff', '#1890ff', '#0050b3']
         },
         textStyle: {
           color: isDarkTheme ? '#fff' : '#666'
@@ -369,25 +395,22 @@ const initChinaMap = async () => {
           name: '全国访客分布',
           type: 'map',
           map: 'china',
-          roam: true, // 禁用鼠标缩放拖拽，确保整体排版不会乱
+          roam: true,
           nameMap: {
-            // 4个直辖市
             '北京市': '北京',
             '天津市': '天津',
             '上海市': '上海',
             '重庆市': '重庆',
-
-            // 23个省（含之前漏掉的江苏、安徽、江西）
             '河北省': '河北',
             '山西省': '山西',
             '辽宁省': '辽宁',
             '吉林省': '吉林',
             '黑龙江省': '黑龙江',
-            '江苏省': '江苏',      // 👈 补全
+            '江苏省': '江苏',
             '浙江省': '浙江',
-            '安徽省': '安徽',      // 👈 补全
+            '安徽省': '安徽',
             '福建省': '福建',
-            '江西省': '江西',      // 👈 补全
+            '江西省': '江西',
             '山东省': '山东',
             '河南省': '河南',
             '湖北省': '湖北',
@@ -401,26 +424,22 @@ const initChinaMap = async () => {
             '甘肃省': '甘肃',
             '青海省': '青海',
             '台湾省': '台湾',
-
-            // 5个自治区
             '内蒙古自治区': '内蒙古',
             '广西壮族自治区': '广西',
             '西藏自治区': '西藏',
             '宁夏回族自治区': '宁夏',
             '新疆维吾尔自治区': '新疆',
-
-            // 2个特别行政区
             '香港特别行政区': '香港',
-            '澳门特别行政区': '澳门',
+            '澳门特别行政区': '澳门'
           },
           label: {
             show: true,
             fontSize: 10,
             color: isDarkTheme ? '#99a9bf' : '#555'
           },
-          zoom: 1.2,    // 放大地图比例（默认是 1，你可以调整为 1.2、1.3 等直到满意）
-          top: '10%',   // 距离容器顶部的距离（减小留白）
-          bottom: '5%',// 距离容器底部的距离（减小留白）
+          zoom: 1.2,
+          top: '10%',
+          bottom: '5%',
           itemStyle: {
             borderColor: isDarkTheme ? 'rgba(0, 229, 255, 0.2)' : '#fff',
             areaColor: isDarkTheme ? '#0b1630' : '#f5f5f5'
@@ -432,7 +451,7 @@ const initChinaMap = async () => {
               fontWeight: 'bold'
             },
             itemStyle: {
-              areaColor: '#fa8c16' // 悬停高亮为橙色
+              areaColor: '#fa8c16'
             }
           },
           data: visitorData.value
@@ -440,14 +459,17 @@ const initChinaMap = async () => {
       ]
     })
   } catch (error) {
-    console.error('加载中国地图 GeoJSON 数据失败，执行友好降级:', error)
-    // 降级策略：如果 CDN 请求被拦截或不可达，在地图容器内直接回退渲染成一个简约美观的柱状图，保证页面不挂。
+    console.error('加载中国地图 GeoJSON 数据失败，执行降级视图:', error)
     if (mapChartInstance) {
       mapChartInstance.dispose()
     }
+    isMapFallbackBar = true
     mapChartInstance = echarts.init(mapDom)
+    if (chartResizeObserver) {
+      chartResizeObserver.observe(mapDom)
+    }
     mapChartInstance.setOption({
-      title: { text: '全国访客热度汇总 (CORS降级视图)', left: 'center', textStyle: { fontSize: 14 } },
+      title: { text: '全国访客热度汇总 (降级视图)', left: 'center', textStyle: { fontSize: 14 } },
       tooltip: { trigger: 'axis' },
       grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
       xAxis: { type: 'value' },
@@ -462,8 +484,7 @@ const initChinaMap = async () => {
 // 加载数据
 const loadDashboardData = async () => {
   try {
-    const res = await getDashboardStatsAPI() // 原有请求保持不变
-    // 接口返回的数据解构赋值
+    const res = await getDashboardStatsAPI()
     if (res) {
       const data = res
       // 1. 替换指标卡片
@@ -477,41 +498,43 @@ const loadDashboardData = async () => {
       // 2. 替换全国访客数据 (用于地图和排行榜)
       if (data.visitorData) {
         visitorData.value = data.visitorData
-        // 2. 🎯 核心补丁：手动通知 ECharts 数据已更新！
         if (mapChartInstance) {
-          mapChartInstance.setOption({
-            series: [{
-              name: '全国访客分布',
-              data: visitorData.value // 把新数据灌进去
-            }]
-          })
+          if (isMapFallbackBar) {
+            mapChartInstance.setOption({
+              yAxis: { data: visitorData.value.map(d => d.name) },
+              series: [{ data: visitorData.value.map(d => d.value) }]
+            })
+          } else {
+            const maxVisitor = visitorData.value.reduce((max, item) => Math.max(max, Number(item.value) || 0), 100)
+            mapChartInstance.setOption({
+              visualMap: { max: maxVisitor },
+              series: [{
+                name: '全国访客分布',
+                data: visitorData.value
+              }]
+            })
+          }
         }
       }
       // 3. 替换最近文章列表
       if (data.recentArticles) {
         recentArticles.value = data.recentArticles
       }
-      // 注意：如果是图表数据（trendData 和 categoryData），你需要在这里拿到数据后，
-      // 再调用 initCharts()，并将数据作为参数传入以动态渲染 ECharts。
-      if (data.categoryData) {
-        if (categoryChartInstance) {
-          categoryChartInstance.setOption({
-            series: [{
-              data: data.categoryData
-            }]
-          })
-        }
+      // 4. 更新分类饼图
+      if (data.categoryData && categoryChartInstance) {
+        categoryChartInstance.setOption({
+          series: [{ data: data.categoryData }]
+        })
       }
-      if (data.trendData) {
-        if (trendChartInstance) {
-          trendChartInstance.setOption({
-            xAxis: { type: 'category', boundaryGap: false, data: data.trendData.dates },
-            series: [
-              { name: '文章发布', type: 'line', smooth: true, data: data.trendData.publishCounts, itemStyle: { color: '#2f54eb' } },
-              { name: '页面浏览', type: 'line', smooth: true, data: data.trendData.viewCounts, itemStyle: { color: '#fa8c16' } }
-            ]
-          })
-        }
+      // 5. 更新趋势折线图
+      if (data.trendData && trendChartInstance) {
+        trendChartInstance.setOption({
+          xAxis: { type: 'category', boundaryGap: false, data: data.trendData.dates },
+          series: [
+            { name: '文章发布', type: 'line', smooth: true, data: data.trendData.publishCounts, itemStyle: { color: '#2f54eb' } },
+            { name: '页面浏览', type: 'line', smooth: true, data: data.trendData.viewCounts, itemStyle: { color: '#fa8c16' } }
+          ]
+        })
       }
     }
   } catch (e) {
@@ -521,24 +544,28 @@ const loadDashboardData = async () => {
 
 onMounted(async () => {
   initCharts()
-  await initChinaMap()
-  await loadDashboardData()
-
-  // 启动实时时钟，以 1000ms（一秒）为周期更新本地 now 的时间流
+  // 启动实时时钟
   clockTimer = setInterval(() => {
     now.value = new Date()
   }, 1000)
+
+  // 并行加载地图资源与业务统计数据，缩短首屏等待时间
+  await Promise.all([
+    initChinaMap(),
+    loadDashboardData()
+  ])
 })
 
-
 onUnmounted(() => {
-  // 销毁监听器与图表实例，确保内存安全
   window.removeEventListener('resize', handleResize)
+  if (chartResizeObserver) {
+    chartResizeObserver.disconnect()
+    chartResizeObserver = null
+  }
   if (trendChartInstance) trendChartInstance.dispose()
   if (categoryChartInstance) categoryChartInstance.dispose()
   if (mapChartInstance) mapChartInstance.dispose()
 
-  // 清除时钟定时器，防止组件卸载后在后台持续空转导致内存泄漏
   if (clockTimer) {
     clearInterval(clockTimer)
   }

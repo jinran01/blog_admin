@@ -19,27 +19,11 @@
           router
           unique-opened
       >
-        <template v-for="item in menuList" :key="item.id">
-          <el-sub-menu v-if="item.children && item.children.length > 0" :index="item.path || String(item.id)">
-            <template #title>
-              <el-icon v-if="item.icon"><component :is="item.icon" /></el-icon>
-              <span>{{ item.title }}</span>
-            </template>
-            <el-menu-item
-                v-for="sub in item.children"
-                :key="sub.id"
-                :index="sub.path"
-            >
-              <el-icon v-if="sub.icon"><component :is="sub.icon" /></el-icon>
-              <template #title>{{ sub.title }}</template>
-            </el-menu-item>
-          </el-sub-menu>
-
-          <el-menu-item v-else :index="item.path">
-            <el-icon v-if="item.icon"><component :is="item.icon" /></el-icon>
-            <template #title>{{ item.title }}</template>
-          </el-menu-item>
-        </template>
+        <SidebarMenuItem
+            v-for="item in menuList"
+            :key="item.id"
+            :item="item"
+        />
       </el-menu>
     </el-aside>
 
@@ -64,27 +48,11 @@
             unique-opened
             @select="handleMobileMenuSelect"
         >
-          <template v-for="item in menuList" :key="item.id">
-            <el-sub-menu v-if="item.children && item.children.length > 0" :index="item.path || String(item.id)">
-              <template #title>
-                <el-icon v-if="item.icon"><component :is="item.icon" /></el-icon>
-                <span>{{ item.title }}</span>
-              </template>
-              <el-menu-item
-                  v-for="sub in item.children"
-                  :key="sub.id"
-                  :index="sub.path"
-              >
-                <el-icon v-if="sub.icon"><component :is="sub.icon" /></el-icon>
-                <template #title>{{ sub.title }}</template>
-              </el-menu-item>
-            </el-sub-menu>
-
-            <el-menu-item v-else :index="item.path">
-              <el-icon v-if="item.icon"><component :is="item.icon" /></el-icon>
-              <template #title>{{ item.title }}</template>
-            </el-menu-item>
-          </template>
+          <SidebarMenuItem
+              v-for="item in menuList"
+              :key="item.id"
+              :item="item"
+          />
         </el-menu>
       </div>
     </el-drawer>
@@ -163,6 +131,7 @@ import { ElMessage } from 'element-plus'
 import { Fold, Expand, ArrowDown, FullScreen, Moon, Sunny } from '@element-plus/icons-vue'
 import { useDevice } from '@/composables/useDevice'
 import { getAbsoluteUrl } from '@/utils/oss'
+import SidebarMenuItem from './components/SidebarMenuItem.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -184,15 +153,6 @@ const currentPageTitle = computed(() => route.meta?.title || 'Fiee Blog')
 const avatarUrl = computed(() => getAbsoluteUrl(userInfo.value?.avatar))
 
 let cleanupListeners = null
-
-const handleUserInfoUpdate = () => {
-  try {
-    const cached = JSON.parse(localStorage.getItem('blog_userInfo') || '{}')
-    userStore.setUserInfo(cached)
-  } catch {
-    // ignore invalid JSON
-  }
-}
 
 const getBreadcrumbs = () => {
   let matched = route.matched.filter(item => item.meta && item.meta.title)
@@ -219,7 +179,6 @@ watch(isMobile, (mobile) => {
 onMounted(async () => {
   getBreadcrumbs()
   cleanupListeners = appStore.initListeners()
-  window.addEventListener('userInfoUpdated', handleUserInfoUpdate)
 
   try {
     await Promise.all([
@@ -233,7 +192,6 @@ onMounted(async () => {
 
 onUnmounted(() => {
   if (cleanupListeners) cleanupListeners()
-  window.removeEventListener('userInfoUpdated', handleUserInfoUpdate)
 })
 
 const toggleDark = () => appStore.toggleDark()

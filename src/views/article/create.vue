@@ -146,13 +146,13 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, nextTick } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useRouter, useRoute, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Back, Document, Promotion, Loading, CircleCheck, Plus, Upload } from '@element-plus/icons-vue'
 import { MdEditor } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
-import { publishArticleAPI, getArticleDetailAPI, getCategoryListAPI, saveDraftAPI} from '@/api/article'
+import { publishArticleAPI, getArticleDetailAPI, getCategoryListAPI, saveDraftAPI } from '@/api/article'
 import { getTagsAPI } from '@/api/tag'
 import { useDevice } from '@/composables/useDevice'
 import { useAppStore } from '@/store/app'
@@ -168,6 +168,10 @@ const router = useRouter()
 const route = useRoute()
 const appStore = useAppStore()
 const { isMobile } = useDevice()
+
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+const MAX_COVER_SIZE_MB = 2
+const MAX_CONTENT_IMAGE_SIZE_MB = 5
 
 const articleForm = reactive({
   title: '',
@@ -185,11 +189,11 @@ const backingUp = ref(false)
 const saveStatusText = ref('草稿已就绪')
 const articleId = ref(null)
 const ossHost = ref('')
-
-const inputVisible = ref(false)
-const inputValue = ref('')
-const tagInputRef = ref(null)
 const categoryList = ref([])
+
+// 脏数据追踪：用于离开页面时防丢提示
+const hasUnsavedChanges = ref(false)
+let isInitializing = true
 
 const editorTheme = computed(() => (appStore.isDark ? 'dark' : 'light'))
 
@@ -198,13 +202,46 @@ const customToolbars = [
   'codeRow', 'code', 'link', 'image', 'table', 'mermaid', 'katex', '-', 'revoke', 'next', 'save', '=', 'pageFullscreen', 'fullscreen', 'preview', 'catalog'
 ]
 
+watch(
+  articleForm,
+  () => {
+    if (!isInitializing) {
+      hasUnsavedChanges.value = true
+    }
+  },
+  { deep: true }
+)
+
+const escapeHtml = (str = '') =>
+  String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+
+const validateImageFile = (file, maxSizeMB = MAX_COVER_SIZE_MB) => {
+  if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+    ElMessage.warning('仅支持 JPG / PNG / WebP / GIF 格式的图片')
+    return false
+  }
+  if (file.size / 1024 / 1024 > maxSizeMB) {
+    ElMessage.warning(`图片大小不能超过 ${maxSizeMB}MB`)
+    return false
+  }
+  return true
+}
+
 // ================== 🎯 核心业务逻辑 ==================
 
 const onUploadImg = async (files, callback) => {
+  const validFiles = files.filter((file) => validateImageFile(file, MAX_CONTENT_IMAGE_SIZE_MB))
+  if (validFiles.length === 0) return
+
   try {
     isSaving.value = true
-    const uploadResults = await Promise.all(files.map(file => uploadToOSS(file, 'image')))
-    callback(uploadResults.map(res => res.url))
+    const uploadResults = await Promise.all(validFiles.map((file) => uploadToOSS(file, 'image')))
+    callback(uploadResults.map((res) => res.url))
   } catch (error) {
     ElMessage.error('图片上传失败')
   } finally {
@@ -219,7 +256,7 @@ const loadArticleContent = async (contentStr) => {
   if (isOssPath) {
     try {
       saveStatusText.value = '载入正文...'
-      const response = await fetch(`${ossHost.value}/${contentStr}`)
+      const response = await fetch(getAbsoluteUrl(contentStr, ossHost.value))
       if (response.ok) {
         const rawText = await response.text()
         articleForm.content = transformContentToAbsolute(rawText)
@@ -235,17 +272,19 @@ const loadArticleContent = async (contentStr) => {
 
 // 自动保存机制（本地防抖）
 let autoSaveTimer = null
+let autoSaveFeedbackTimer = null
 const handleAutoSave = () => {
   if (articleId.value) return // 编辑已有文章不覆盖本地缓存
 
   saveStatusText.value = '正在输入...'
   if (autoSaveTimer) clearTimeout(autoSaveTimer)
+  if (autoSaveFeedbackTimer) clearTimeout(autoSaveFeedbackTimer)
 
   autoSaveTimer = setTimeout(() => {
     isSaving.value = true
     saveStatusText.value = '自动备份中...'
     localStorage.setItem('article_draft', JSON.stringify(articleForm))
-    setTimeout(() => {
+    autoSaveFeedbackTimer = setTimeout(() => {
       isSaving.value = false
       saveStatusText.value = '草稿已备份在本地'
     }, 800)
@@ -291,6 +330,7 @@ const handleSaveDraft = async () => {
 
     ElMessage.success('草稿已成功保存至云端')
     localStorage.removeItem('article_draft')
+    hasUnsavedChanges.value = false
     saveStatusText.value = '云端草稿已保存'
   } catch (error) {
     console.error('保存草稿至云端失败:', error)
@@ -335,6 +375,7 @@ const handlePublish = async () => {
     if (!articleId.value) {
       localStorage.removeItem('article_draft')
     }
+    hasUnsavedChanges.value = false
 
     router.push('/article/list')
   } catch (error) {
@@ -357,11 +398,13 @@ const handleBackupText = async () => {
     const file = new File([blob], `${articleForm.title || 'untitled'}.md`, { type: 'text/markdown' })
 
     const uploadResult = await uploadToOSS(file, 'text')
+    const safeKey = escapeHtml(uploadResult.key)
+    const safeUrl = escapeHtml(uploadResult.url)
 
     ElMessageBox.alert(
         `文章文本已成功备份至云端 OSS 文本专属目录！<br/>
-      相对路径 (数据库存储项)：<code style="background:#f4f4f5;padding:2px 4px;border-radius:4px;">${uploadResult.key}</code><br/>
-      绝对地址：<a href="${uploadResult.url}" target="_blank" style="color:#409eff;text-decoration:underline;">点击预览/下载</a>`,
+      相对路径 (数据库存储项)：<code style="background:#f4f4f5;padding:2px 4px;border-radius:4px;">${safeKey}</code><br/>
+      绝对地址：<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color:#409eff;text-decoration:underline;">点击预览/下载</a>`,
         '云端文本备份成功',
         {
           dangerouslyUseHTMLString: true,
@@ -376,10 +419,10 @@ const handleBackupText = async () => {
   }
 }
 
-// 标签与封面处理逻辑
+// 封面处理逻辑
 const handleCoverChange = async (uploadFile) => {
   const rawFile = uploadFile.raw
-  if (!rawFile) return
+  if (!rawFile || !validateImageFile(rawFile, MAX_COVER_SIZE_MB)) return
   try {
     const uploadResult = await uploadToOSS(rawFile, 'image')
     articleForm.coverUrl = uploadResult.key
@@ -389,37 +432,55 @@ const handleCoverChange = async (uploadFile) => {
   }
 }
 
-const handleRemoveTag = (tag) => articleForm.tags.splice(articleForm.tags.indexOf(tag), 1)
-const showTagInput = () => {
-  inputVisible.value = true
-  nextTick(() => tagInputRef.value?.$el.querySelector('input')?.focus())
-}
-const handleInputConfirm = () => {
-  if (inputValue.value && !articleForm.tags.includes(inputValue.value)) articleForm.tags.push(inputValue.value)
-  inputVisible.value = false
-  inputValue.value = ''
+const handleBeforeUnload = (e) => {
+  if (!hasUnsavedChanges.value) return
+  e.preventDefault()
+  e.returnValue = ''
 }
 
-const goBack = () => router.back()
-onMounted(async () => {
+onBeforeRouteLeave(async () => {
+  if (!hasUnsavedChanges.value) return true
   try {
-    // 页面加载时，拉取系统中已存在的全量标签名列表
-    const tags = await getTagsAPI()
-    existingTags.value = tags || []
-  } catch (error) {
-    console.error('加载系统标签失败', error)
+    await ElMessageBox.confirm(
+      '当前文章有未保存的修改，确定要离开吗？',
+      '离开确认',
+      {
+        confirmButtonText: '确定离开',
+        cancelButtonText: '继续编辑',
+        type: 'warning'
+      }
+    )
+    return true
+  } catch {
+    return false
   }
 })
-onMounted(async () => {
-  pageLoading.value = true
-  try {
-    ossHost.value = await getOssHost()
-    categoryList.value = await getCategoryListAPI()
 
+const goBack = () => router.back()
+
+onMounted(async () => {
+  window.addEventListener('beforeunload', handleBeforeUnload)
+  pageLoading.value = true
+  isInitializing = true
+
+  try {
     const id = route.query.id
-    if (id) {
+    const [host, categories, tags, detail] = await Promise.all([
+      getOssHost(),
+      getCategoryListAPI(),
+      getTagsAPI().catch((err) => {
+        console.error('加载系统标签失败', err)
+        return []
+      }),
+      id ? getArticleDetailAPI(Number(id)) : Promise.resolve(null)
+    ])
+
+    ossHost.value = host
+    categoryList.value = categories || []
+    existingTags.value = tags || []
+
+    if (id && detail) {
       articleId.value = Number(id)
-      const detail = await getArticleDetailAPI(articleId.value)
       Object.assign(articleForm, detail)
       await loadArticleContent(detail.content)
     } else {
@@ -435,8 +496,12 @@ onMounted(async () => {
               type: 'info'
             }
         ).then(() => {
-          Object.assign(articleForm, JSON.parse(localDraft))
-          saveStatusText.value = '已恢复本地历史草稿'
+          try {
+            Object.assign(articleForm, JSON.parse(localDraft))
+            saveStatusText.value = '已恢复本地历史草稿'
+          } catch {
+            localStorage.removeItem('article_draft')
+          }
         }).catch(() => {
           localStorage.removeItem('article_draft')
         })
@@ -446,7 +511,14 @@ onMounted(async () => {
     ElMessage.error('初始化失败')
   } finally {
     pageLoading.value = false
+    isInitializing = false
   }
+})
+
+onUnmounted(() => {
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+  if (autoSaveTimer) clearTimeout(autoSaveTimer)
+  if (autoSaveFeedbackTimer) clearTimeout(autoSaveFeedbackTimer)
 })
 </script>
 

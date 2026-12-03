@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { ElMessage } from 'element-plus';
 import router, { resetDynamicRoutes } from '@/router';
+import { useUserStore } from '@/store/user';
 
 const service = axios.create({
     baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
@@ -9,6 +10,21 @@ const service = axios.create({
 
 // 防并发 401 重复弹窗与跳转
 let isHandlingUnauthorized = false;
+
+// 并发错误提示节流，避免同一时间多个请求失败刷屏弹窗
+let lastErrorMsg = '';
+let lastErrorTime = 0;
+const ERROR_THROTTLE_MS = 1500;
+
+const showErrorMessage = (msg) => {
+    const now = Date.now();
+    if (msg === lastErrorMsg && now - lastErrorTime < ERROR_THROTTLE_MS) {
+        return;
+    }
+    lastErrorMsg = msg;
+    lastErrorTime = now;
+    ElMessage.error(msg);
+};
 
 // 判断是否为登录/认证类接口（返回 401 属于认证失败，而非 Token 过期）
 const isAuthEndpoint = (config) => {
@@ -21,16 +37,27 @@ const handleUnauthorized = (msg) => {
     if (isHandlingUnauthorized) return;
     isHandlingUnauthorized = true;
 
-    localStorage.removeItem('blog_token');
-    localStorage.removeItem('blog_userInfo');
+    try {
+        useUserStore().clearAuth();
+    } catch {
+        localStorage.removeItem('blog_token');
+        localStorage.removeItem('blog_userInfo');
+    }
     resetDynamicRoutes();
 
-    ElMessage.error(msg || '您的登录已过期或凭证失效，请重新登录');
+    showErrorMessage(msg || '您的登录已过期或凭证失效，请重新登录');
 
-    if (router && router.currentRoute.value.path !== '/login') {
-        router.push('/login').finally(() => {
-            isHandlingUnauthorized = false;
-        });
+    const currentRoute = router?.currentRoute?.value;
+    if (router && currentRoute?.path !== '/login') {
+        const redirect = currentRoute?.fullPath;
+        router
+            .push({
+                path: '/login',
+                query: redirect && redirect !== '/' ? { redirect } : {}
+            })
+            .finally(() => {
+                isHandlingUnauthorized = false;
+            });
     } else {
         isHandlingUnauthorized = false;
     }
@@ -51,6 +78,12 @@ service.interceptors.request.use(
 // 2. 响应拦截器
 service.interceptors.response.use(
     (response) => {
+        // 文件流下载直接透传完整响应，避免按 JSON 业务码解析报错
+        const responseType = response.config?.responseType;
+        if (responseType === 'blob' || responseType === 'arraybuffer') {
+            return response;
+        }
+
         const res = response.data;
 
         if (res.code === 200) {
@@ -60,17 +93,21 @@ service.interceptors.response.use(
         // 业务码 401 处理
         if (res.code === 401) {
             if (isAuthEndpoint(response.config)) {
-                ElMessage.error(res.message || '用户名或密码错误');
+                showErrorMessage(res.message || '用户名或密码错误');
             } else {
                 handleUnauthorized(res.message);
             }
             return Promise.reject(new Error(res.message || '未授权'));
         }
 
-        ElMessage.error(res.message || '系统业务逻辑错误');
+        showErrorMessage(res.message || '系统业务逻辑错误');
         return Promise.reject(new Error(res.message || 'Error'));
     },
     (error) => {
+        if (axios.isCancel(error)) {
+            return Promise.reject(error);
+        }
+
         if (error.response) {
             const { status, data } = error.response;
             const errMsg = data?.message;
@@ -78,22 +115,22 @@ service.interceptors.response.use(
             switch (status) {
                 case 401:
                     if (isAuthEndpoint(error.config)) {
-                        ElMessage.error(errMsg || '用户名或密码错误');
+                        showErrorMessage(errMsg || '用户名或密码错误');
                     } else {
                         handleUnauthorized(errMsg);
                     }
                     break;
                 case 403:
-                    ElMessage.error(errMsg || '权限不足，拒绝访问');
+                    showErrorMessage(errMsg || '权限不足，拒绝访问');
                     break;
                 case 500:
-                    ElMessage.error(errMsg || '服务器内部错误');
+                    showErrorMessage(errMsg || '服务器内部错误');
                     break;
                 default:
-                    ElMessage.error(errMsg || `网络连接异常，状态码：${status}`);
+                    showErrorMessage(errMsg || `网络连接异常，状态码：${status}`);
             }
         } else {
-            ElMessage.error('无法连接到服务器，请检查后端是否启动');
+            showErrorMessage('无法连接到服务器，请检查后端是否启动');
         }
         return Promise.reject(error);
     }

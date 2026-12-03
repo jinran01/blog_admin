@@ -28,7 +28,12 @@ export const getOssHost = async () => {
  */
 export const getAbsoluteUrl = (path, customHost) => {
     if (!path) return ''
-    if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:')) {
+    if (
+        path.startsWith('http://') ||
+        path.startsWith('https://') ||
+        path.startsWith('//') ||
+        path.startsWith('data:')
+    ) {
         return path
     }
     const appStore = useAppStore()
@@ -57,7 +62,7 @@ export const transformContentToAbsolute = (content, customHost) => {
     const appStore = useAppStore()
     const host = (customHost || appStore.ossHost || '').replace(/\/+$/, '')
     if (!content || !host) return content
-    const regex = /!\[.*?\]\(((?!http|data:).*?)\)/g
+    const regex = /!\[.*?\]\(((?!https?:\/\/|data:|\/\/).*?)\)/g
     return content.replace(regex, (match, path) => {
         const cleanPath = path.replace(/^\/+/, '')
         return match.replace(path, `${host}/${cleanPath}`)

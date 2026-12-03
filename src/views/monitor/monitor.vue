@@ -23,7 +23,7 @@
         <el-button :icon="Refresh" :loading="refreshing" class="action-btn" size="small" @click="handleManualRefresh">
           立即刷新
         </el-button>
-        <el-button type="danger" plain :icon="Delete" class="action-btn" size="small" @click="triggerSimulatedGC">
+        <el-button type="danger" plain :icon="Delete" class="action-btn" size="small" :disabled="isOffline" @click="triggerGC">
           释放 JVM 内存 (GC)
         </el-button>
       </div>
@@ -273,70 +273,80 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Cpu, Odometer, Platform, Refresh, Delete, Timer } from '@element-plus/icons-vue'
 import echarts from '@/utils/echarts'
 
-// 🎯 导入真实的后端对接 API 契约方法
 import { getSystemMetricsAPI, triggerBackendGCAPI } from '@/api/monitor'
 import { useDevice } from '@/composables/useDevice'
+import { useAppStore } from '@/store/app'
 
 const { isMobile } = useDevice()
+const appStore = useAppStore()
 
-// 1. 初始化模拟及真实运行期硬件度量对象
+// 运行期硬件度量对象（默认空值，等待后端真实数据）
 const serverMetrics = reactive({
-  cpuUsage: 18,
-  cpuCores: 8,
-  ramUsed: 4.85,
-  ramTotal: 16.00,
-  jvmUsed: 312,
-  jvmMax: 2048,
-  jvmThreads: 42,
-  loadedClasses: 11250,
-  nonHeapUsed: 128,
-  gcCount: 14,
+  cpuUsage: 0,
+  cpuCores: 0,
+  ramUsed: 0,
+  ramTotal: 0,
+  jvmUsed: 0,
+  jvmMax: 0,
+  jvmThreads: 0,
+  loadedClasses: 0,
+  nonHeapUsed: 0,
+  gcCount: 0,
   diskSystemPath: '/',
-  diskSystemFree: 120,
-  diskSystemTotal: 250,
-  diskSystemUsage: 52,
+  diskSystemFree: 0,
+  diskSystemTotal: 0,
+  diskSystemUsage: 0,
   diskDataPath: '/data',
-  diskDataFree: 840,
-  diskDataTotal: 1024,
-  diskDataUsage: 18,
-  osArch: 'Linux x86_64',
-  osName: 'Ubuntu 22.04',
-  ip: '127.0.0.1',
-  jvmVersion: 'OpenJDK 21.0.2',
-  springVersion: 'v3.4.1',
-  uptime: '7 天 14 小时 28 分'
+  diskDataFree: 0,
+  diskDataTotal: 0,
+  diskDataUsage: 0,
+  osArch: '-',
+  osName: '-',
+  ip: '-',
+  jvmVersion: '-',
+  springVersion: '-',
+  uptime: '-'
 })
 
 const refreshing = ref(false)
-const refreshInterval = ref(5000) // 默认5秒自动高频握手
+const isOffline = ref(false)
+const refreshInterval = ref(5000)
 
 // 动态图表历史系列缓存
-const mockTimelineX = ref([])
-const mockRequestsY = ref([]) // 缓存 CPU 历史数值
-const mockNetworkY = ref([])  // 缓存 JVM 堆历史百分比
+const timelineX = ref([])
+const cpuSeriesY = ref([])
+const jvmSeriesY = ref([])
 
 let autoRefreshTimer = null
+let gcRefreshTimer = null
 let netChartInstance = null
+let chartResizeObserver = null
+let isUnmounted = false
 
 // 计算属性：物理内存占用百分比 (RAM)
 const ramPercentage = computed(() => {
-  const total = serverMetrics.ramTotal || 16.00
+  const total = serverMetrics.ramTotal
+  if (!total) return 0
   return Math.min(100, Math.max(0, Math.round((serverMetrics.ramUsed / total) * 100)))
 })
 
 // 计算属性：JVM 堆占比
 const jvmPercentage = computed(() => {
-  const max = serverMetrics.jvmMax || 2048
+  const max = serverMetrics.jvmMax
+  if (!max) return 0
   return Math.min(100, Math.max(0, Math.round((serverMetrics.jvmUsed / max) * 100)))
 })
 
-// 计算属性：根据整体服务器负荷评测系统安全状态
+// 计算属性：根据连接状态及服务器负荷评测系统状态
 const systemStatusText = computed(() => {
+  if (isOffline.value) {
+    return '连接中断 (OFFLINE)'
+  }
   if (serverMetrics.cpuUsage > 85 || ramPercentage.value > 90) {
     return '负荷警戒 (HIGH LOAD)'
   }
@@ -344,7 +354,7 @@ const systemStatusText = computed(() => {
 })
 
 const systemStatusClass = computed(() => {
-  if (serverMetrics.cpuUsage > 85 || ramPercentage.value > 90) {
+  if (isOffline.value || serverMetrics.cpuUsage > 85 || ramPercentage.value > 90) {
     return 'status-warning'
   }
   return 'status-healthy'
@@ -352,82 +362,99 @@ const systemStatusClass = computed(() => {
 
 // ================== 🎨 环形指标条配色自适应转换 ==================
 const getProgressColor = (percent) => {
-  if (percent < 50) return '#52c41a' // 健康绿色
-  if (percent < 80) return '#fa8c16' // 警戒橙色
-  return '#f5222d' // 危险红色
+  if (percent < 50) return '#52c41a'
+  if (percent < 80) return '#fa8c16'
+  return '#f5222d'
 }
 
-// ================== 🎯 核心：获取后端实时监控数据 (CORS/离线自动降级) ==================
+// ================== 🎯 核心：获取后端实时监控数据 ==================
 const fetchRealMetrics = async () => {
   try {
     const res = await getSystemMetricsAPI()
     if (res) {
-      // 成功握手，将全量真实参数平铺绑定
       Object.assign(serverMetrics, res)
+      isOffline.value = false
       return true
     }
+    isOffline.value = true
     return false
   } catch (error) {
-    // 💡 安全降级防御：若接口未就绪，模拟微弱动态波动，维持系统首页演示
-    const cpuDelta = (Math.random() * 8 - 4).toFixed(1)
-    serverMetrics.cpuUsage = Math.max(5, Math.min(95, Math.round(serverMetrics.cpuUsage + parseFloat(cpuDelta))))
-
-    const ramDelta = parseFloat((Math.random() * 0.2 - 0.1).toFixed(2))
-    serverMetrics.ramUsed = Math.max(3.2, Math.min((serverMetrics.ramTotal || 16) - 1, serverMetrics.ramUsed + ramDelta))
-
-    const jvmDelta = Math.floor(Math.random() * 30) - 5
-    serverMetrics.jvmUsed = Math.max(200, Math.min((serverMetrics.jvmMax || 2048) - 100, serverMetrics.jvmUsed + jvmDelta))
-
-    serverMetrics.jvmThreads = Math.max(35, Math.min(65, serverMetrics.jvmThreads + (Math.random() > 0.8 ? (Math.random() > 0.5 ? 1 : -1) : 0)))
-    serverMetrics.loadedClasses += Math.random() > 0.9 ? Math.floor(Math.random() * 15) : 0
+    console.error('获取服务器监控指标失败:', error)
+    isOffline.value = true
     return false
   }
 }
 
 // ================== 📈 ECharts 实时图表流控制 ==================
+const formatTimeStr = (date) => {
+  const h = String(date.getHours()).padStart(2, '0')
+  const m = String(date.getMinutes()).padStart(2, '0')
+  const s = String(date.getSeconds()).padStart(2, '0')
+  return `${h}:${m}:${s}`
+}
+
 const generateInitialChartData = () => {
   const times = []
-  const reqs = []
-  const nets = []
+  const cpus = []
+  const jvms = []
   const nowTime = new Date()
 
   for (let i = 6; i >= 0; i--) {
     const temp = new Date(nowTime.getTime() - i * 5000)
-    const timeStr = `${String(temp.getHours()).padStart(2, '0')}:${String(temp.getMinutes()).padStart(2, '0')}:${String(temp.getSeconds()).padStart(2, '0')}`
-    times.push(timeStr)
-    reqs.push(serverMetrics.cpuUsage)
-    nets.push(jvmPercentage.value)
+    times.push(formatTimeStr(temp))
+    cpus.push(serverMetrics.cpuUsage)
+    jvms.push(jvmPercentage.value)
   }
-  mockTimelineX.value = times
-  mockRequestsY.value = reqs
-  mockNetworkY.value = nets
+  timelineX.value = times
+  cpuSeriesY.value = cpus
+  jvmSeriesY.value = jvms
 }
 
 const appendRealtimeChartData = () => {
-  const temp = new Date()
-  const timeStr = `${String(temp.getHours()).padStart(2, '0')}:${String(temp.getMinutes()).padStart(2, '0')}:${String(temp.getSeconds()).padStart(2, '0')}`
+  timelineX.value.push(formatTimeStr(new Date()))
+  cpuSeriesY.value.push(serverMetrics.cpuUsage)
+  jvmSeriesY.value.push(jvmPercentage.value)
 
-  mockTimelineX.value.push(timeStr)
-  mockRequestsY.value.push(serverMetrics.cpuUsage)
-  mockNetworkY.value.push(jvmPercentage.value)
-
-  // 维持 7 个历史滑动采样点
-  if (mockTimelineX.value.length > 7) {
-    mockTimelineX.value.shift()
-    mockRequestsY.value.shift()
-    mockNetworkY.value.shift()
+  if (timelineX.value.length > 7) {
+    timelineX.value.shift()
+    cpuSeriesY.value.shift()
+    jvmSeriesY.value.shift()
   }
 
   if (netChartInstance) {
     netChartInstance.setOption({
-      xAxis: { data: mockTimelineX.value },
+      xAxis: { data: timelineX.value },
       series: [
-        { data: mockRequestsY.value },
-        { data: mockNetworkY.value }
+        { data: cpuSeriesY.value },
+        { data: jvmSeriesY.value }
       ]
     })
   }
 }
+
+const applyNetChartTheme = () => {
+  if (!netChartInstance) return
+  const isDark = appStore.isDark
+  netChartInstance.setOption({
+    tooltip: {
+      backgroundColor: isDark ? '#141414' : '#fff',
+      borderColor: isDark ? '#303030' : '#e8e8e8',
+      textStyle: { color: isDark ? '#fff' : '#666' }
+    },
+    legend: {
+      textStyle: { color: isDark ? '#99a9bf' : '#666' }
+    },
+    xAxis: {
+      axisLabel: { color: isDark ? '#8c8c8c' : '#666' }
+    },
+    yAxis: {
+      axisLabel: { color: isDark ? '#8c8c8c' : '#666' },
+      splitLine: { lineStyle: { color: isDark ? '#262626' : '#f0f0f0' } }
+    }
+  })
+}
+
+watch(() => appStore.isDark, applyNetChartTheme)
 
 const initNetChart = () => {
   const chartDom = document.getElementById('net-chart')
@@ -438,7 +465,7 @@ const initNetChart = () => {
   }
 
   netChartInstance = echarts.init(chartDom)
-  const isDark = document.documentElement.classList.contains('dark') || localStorage.getItem('vueuse-color-scheme') === 'dark'
+  const isDark = appStore.isDark
 
   netChartInstance.setOption({
     tooltip: {
@@ -455,7 +482,7 @@ const initNetChart = () => {
     xAxis: {
       type: 'category',
       boundaryGap: false,
-      data: mockTimelineX.value,
+      data: timelineX.value,
       axisLabel: { color: isDark ? '#8c8c8c' : '#666' }
     },
     yAxis: {
@@ -470,7 +497,7 @@ const initNetChart = () => {
         name: 'CPU 使用率 (%)',
         type: 'line',
         smooth: true,
-        data: mockRequestsY.value,
+        data: cpuSeriesY.value,
         itemStyle: { color: '#1890ff' },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -483,8 +510,8 @@ const initNetChart = () => {
         name: 'JVM 堆内存占比 (%)',
         type: 'line',
         smooth: true,
-        data: mockNetworkY.value,
-        itemStyle: { color: '#fa8c16' }, // 橙色
+        data: jvmSeriesY.value,
+        itemStyle: { color: '#fa8c16' },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: 'rgba(250, 140, 22, 0.3)' },
@@ -494,13 +521,46 @@ const initNetChart = () => {
       }
     ]
   })
+
+  if (typeof ResizeObserver !== 'undefined') {
+    chartResizeObserver = new ResizeObserver(handleResize)
+    chartResizeObserver.observe(chartDom)
+  } else {
+    window.addEventListener('resize', handleResize)
+  }
 }
 
-// ================== 🔄 异步及手动更新控制 ==================
+// ================== 🔄 递归轮询与手动更新控制 ==================
 
-const runMonitorTick = async () => {
-  await fetchRealMetrics()
-  appendRealtimeChartData()
+const stopPolling = () => {
+  if (autoRefreshTimer) {
+    clearTimeout(autoRefreshTimer)
+    autoRefreshTimer = null
+  }
+}
+
+const scheduleNextTick = () => {
+  stopPolling()
+  if (isUnmounted || refreshInterval.value <= 0 || document.hidden) return
+  autoRefreshTimer = setTimeout(async () => {
+    const ok = await fetchRealMetrics()
+    if (ok && !isUnmounted) {
+      appendRealtimeChartData()
+    }
+    scheduleNextTick()
+  }, refreshInterval.value)
+}
+
+const handleVisibilityChange = async () => {
+  if (document.hidden) {
+    stopPolling()
+  } else if (refreshInterval.value > 0) {
+    const ok = await fetchRealMetrics()
+    if (ok && !isUnmounted) {
+      appendRealtimeChartData()
+    }
+    scheduleNextTick()
+  }
 }
 
 // 手动强制同步刷新
@@ -508,71 +568,50 @@ const handleManualRefresh = async () => {
   refreshing.value = true
   try {
     const success = await fetchRealMetrics()
-    appendRealtimeChartData()
     if (success) {
-      ElMessage.success('已成功建立网络握手，服务器真实监控指标同步成功')
+      appendRealtimeChartData()
+      ElMessage.success('服务器监控指标同步成功')
     } else {
-      ElMessage.success('本地网络连接正常，系统进入防空屏演示机制')
+      ElMessage.error('监控接口暂不可达，请检查后端服务状态')
     }
-  } catch (e) {
-    console.error(e)
   } finally {
     refreshing.value = false
   }
 }
 
-// 🎯 一键触发物理/模拟 GC 垃圾回收
-const triggerSimulatedGC = async () => {
-  if (refreshing.value) return
+// 🎯 触发后端 JVM GC 垃圾回收
+const triggerGC = async () => {
+  if (refreshing.value || isOffline.value) return
   refreshing.value = true
 
-  ElMessage({
-    message: '正在向后端系统分发 JVM 垃圾回收指令 System.gc()...',
-    type: 'warning'
-  })
+  ElMessage.warning('正在向后端发送 JVM 垃圾回收指令...')
 
   try {
-    // A. 尝试建立网络请求指示后端 JVM 强制垃圾回收
     await triggerBackendGCAPI()
-
-    // 强制模拟高拟真视觉反馈
-    serverMetrics.cpuUsage = 85
-    setTimeout(async () => {
-      await fetchRealMetrics()
-      appendRealtimeChartData()
-      ElMessage({
-        message: '后端 JVM 强行垃圾回收已被接收并成功清算，堆空间已安全下架',
-        type: 'success'
-      })
+    gcRefreshTimer = setTimeout(async () => {
+      if (isUnmounted) return
+      const ok = await fetchRealMetrics()
+      if (ok) {
+        appendRealtimeChartData()
+        ElMessage.success('后端 JVM 垃圾回收已完成，指标已更新')
+      }
       refreshing.value = false
-    }, 1200)
+    }, 1000)
   } catch (error) {
-    // B. CORS 或离线状态降级模拟
-    serverMetrics.cpuUsage = 82
-    setTimeout(() => {
-      serverMetrics.jvmUsed = Math.floor(Math.random() * 80) + 110 // 探底
-      serverMetrics.gcCount += 1
-      serverMetrics.cpuUsage = 24
-      appendRealtimeChartData()
-      refreshing.value = false
-      ElMessage({
-        message: '模拟 JVM 强制垃圾回收已就地执行完毕，物理堆内存已完全释放下架',
-        type: 'success'
-      })
-    }, 1200)
+    console.error('触发后端 JVM GC 失败:', error)
+    ElMessage.error('触发 JVM 垃圾回收失败，请检查后端服务状态')
+    refreshing.value = false
   }
 }
 
 // 调节刷新频率
 const handleIntervalChange = (val) => {
-  if (autoRefreshTimer) {
-    clearInterval(autoRefreshTimer)
-  }
   if (val > 0) {
-    autoRefreshTimer = setInterval(runMonitorTick, val)
-    ElMessage.success(`实时自动监控数据握手已重置为：每 ${val / 1000} 秒`)
+    scheduleNextTick()
+    ElMessage.success(`自动刷新频率已调整为每 ${val / 1000} 秒`)
   } else {
-    ElMessage.info('自动刷新机制已暂停，进入手动单次审计模式')
+    stopPolling()
+    ElMessage.info('已暂停自动刷新，切换为手动刷新模式')
   }
 }
 
@@ -583,27 +622,27 @@ const handleResize = () => {
 }
 
 onMounted(async () => {
-  // 1. 首发获取指标
+  isUnmounted = false
   await fetchRealMetrics()
-  // 2. 灌装折线图
   generateInitialChartData()
   initNetChart()
 
-  // 3. 开启自动轮询
-  if (refreshInterval.value > 0) {
-    autoRefreshTimer = setInterval(runMonitorTick, refreshInterval.value)
-  }
-
-  window.addEventListener('resize', handleResize)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  scheduleNextTick()
 })
 
 onUnmounted(() => {
+  isUnmounted = true
+  stopPolling()
+  if (gcRefreshTimer) clearTimeout(gcRefreshTimer)
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
   window.removeEventListener('resize', handleResize)
+  if (chartResizeObserver) {
+    chartResizeObserver.disconnect()
+    chartResizeObserver = null
+  }
   if (netChartInstance) {
     netChartInstance.dispose()
-  }
-  if (autoRefreshTimer) {
-    clearInterval(autoRefreshTimer)
   }
 })
 </script>

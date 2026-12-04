@@ -1,5 +1,9 @@
+import SparkMD5 from 'spark-md5'
 import { getOSSSignatureAPI } from '@/api/system'
+import { checkOssFileAPI, recordOssFileAPI } from '@/api/oss'
 import { useAppStore } from '@/store/app'
+
+const MD5_CHUNK_SIZE = 2 * 1024 * 1024 // 2MB 分片计算 MD5，避免大文件阻塞主线程
 
 /**
  * 统一解析 OSS 签名响应结构，兼容 { params: { ... } } 与平铺结构
@@ -13,6 +17,42 @@ const normalizeSignature = (res) => {
         dir: data.dir || '',
         OSSAccessKeyId: data.OSSAccessKeyId || data.accessId || ''
     }
+}
+
+/**
+ * 计算文件 32 位小写 MD5（分片增量计算）
+ * @param {File|Blob} file
+ * @returns {Promise<string>}
+ */
+export const computeFileMd5 = (file) => {
+    return new Promise((resolve, reject) => {
+        const chunks = Math.ceil(file.size / MD5_CHUNK_SIZE) || 1
+        let currentChunk = 0
+        const spark = new SparkMD5.ArrayBuffer()
+        const fileReader = new FileReader()
+
+        const loadNext = () => {
+            const start = currentChunk * MD5_CHUNK_SIZE
+            const end = Math.min(start + MD5_CHUNK_SIZE, file.size)
+            fileReader.readAsArrayBuffer(file.slice(start, end))
+        }
+
+        fileReader.onload = (e) => {
+            spark.append(e.target.result)
+            currentChunk++
+            if (currentChunk < chunks) {
+                loadNext()
+            } else {
+                resolve(spark.end().toLowerCase())
+            }
+        }
+
+        fileReader.onerror = () => {
+            reject(new Error('文件 MD5 计算失败'))
+        }
+
+        loadNext()
+    })
 }
 
 /**
@@ -70,12 +110,44 @@ export const transformContentToAbsolute = (content, customHost) => {
 }
 
 /**
- * 统一的阿里云 OSS 表单直传方法
+ * 统一的阿里云 OSS 表单直传方法（内置 MD5 秒传校验 + 上传后自动登记入库）
  * @param {File} file 待上传文件对象
  * @param {'image'|'text'} type 上传目录类型
- * @returns {Promise<{ url: string, key: string, host: string }>}
+ * @returns {Promise<{ url: string, key: string, host: string, instant: boolean }>}
  */
 export const uploadToOSS = async (file, type = 'image') => {
+    const appStore = useAppStore()
+
+    // 1. 计算文件 MD5 并尝试秒传校验
+    let fileMd5 = ''
+    try {
+        fileMd5 = await computeFileMd5(file)
+        if (fileMd5) {
+            const checkRes = await checkOssFileAPI(fileMd5, type)
+            if (checkRes?.exists && checkRes?.file) {
+                const hit = checkRes.file
+                const hitKey = hit.fileKey
+                const hitUrl = hit.fileUrl || getAbsoluteUrl(hitKey)
+                const extractedHost = hitUrl && hitKey && hitUrl.endsWith(`/${hitKey}`)
+                    ? hitUrl.slice(0, -(hitKey.length + 1))
+                    : appStore.ossHost
+                if (extractedHost) {
+                    appStore.setOssHost(extractedHost)
+                }
+                return {
+                    url: hitUrl,
+                    key: hitKey,
+                    host: extractedHost || '',
+                    instant: true
+                }
+            }
+        }
+    } catch (checkErr) {
+        // 秒传校验异常时自动降级走正常直传，不阻塞上传流程
+        console.warn('MD5 秒传校验异常，降级为普通直传:', checkErr)
+    }
+
+    // 2. 获取阿里云 OSS Policy 签名并直传
     const signatureRes = await getOSSSignatureAPI({ type })
     const { OSSAccessKeyId, policy, signature, dir, host } = normalizeSignature(signatureRes)
 
@@ -83,7 +155,6 @@ export const uploadToOSS = async (file, type = 'image') => {
         throw new Error('OSS 签名参数不完整')
     }
 
-    const appStore = useAppStore()
     appStore.setOssHost(host)
 
     const dotIndex = file.name.lastIndexOf('.')
@@ -105,9 +176,37 @@ export const uploadToOSS = async (file, type = 'image') => {
     }
 
     const cleanHost = host.replace(/\/+$/, '')
+    const finalUrl = `${cleanHost}/${key}`
+
+    // 3. 直传成功后向后端登记入库（异步失败不阻断本次上传返回值）
+    if (fileMd5) {
+        try {
+            const recorded = await recordOssFileAPI({
+                fileMd5,
+                fileKey: key,
+                fileUrl: finalUrl,
+                originalName: file.name,
+                fileSize: file.size,
+                contentType: file.type || '',
+                bizType: type
+            })
+            if (recorded?.fileKey) {
+                return {
+                    url: recorded.fileUrl || finalUrl,
+                    key: recorded.fileKey,
+                    host: cleanHost,
+                    instant: false
+                }
+            }
+        } catch (recordErr) {
+            console.error('OSS 文件登记入库失败:', recordErr)
+        }
+    }
+
     return {
-        url: `${cleanHost}/${key}`,
+        url: finalUrl,
         key,
-        host: cleanHost
+        host: cleanHost,
+        instant: false
     }
 }

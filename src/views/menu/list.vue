@@ -207,22 +207,58 @@
             </el-form-item>
           </el-col>
 
-          <!-- 菜单图标选择 -->
+          <!-- 菜单图标选择（全量 Element Plus 可视化图标选择器） -->
           <el-col :span="24">
             <el-form-item label="菜单图标" prop="icon">
-              <el-select v-model="menuForm.icon" placeholder="请选择或输入 Element Plus 图标组件名" clearable filterable style="width: 100%">
-                <el-option
-                    v-for="item in iconOptions"
-                    :key="item"
-                    :label="item"
-                    :value="item"
-                >
-                  <div class="icon-option-item">
-                    <el-icon class="option-icon-preview"><component :is="item" /></el-icon>
-                    <span>{{ item }}</span>
+              <el-popover
+                  v-model:visible="iconPopoverVisible"
+                  placement="bottom-start"
+                  :width="isMobile ? 310 : 460"
+                  trigger="click"
+              >
+                <template #reference>
+                  <el-input
+                      v-model="menuForm.icon"
+                      placeholder="点击选择 Element Plus 图标，或直接输入名称"
+                      clearable
+                      style="width: 100%"
+                  >
+                    <template #prefix>
+                      <el-icon v-if="menuForm.icon && isValidIcon(menuForm.icon)" class="selected-icon-preview">
+                        <component :is="menuForm.icon" />
+                      </el-icon>
+                      <el-icon v-else><Search /></el-icon>
+                    </template>
+                  </el-input>
+                </template>
+
+                <div class="icon-picker-panel">
+                  <div class="icon-picker-header">
+                    <el-input
+                        v-model="iconSearchKeyword"
+                        placeholder="搜索图标（如 User、Edit、Chat、Setting...）"
+                        clearable
+                        size="small"
+                        :prefix-icon="Search"
+                    />
+                    <span class="icon-count-text">{{ filteredIcons.length }} 个</span>
                   </div>
-                </el-option>
-              </el-select>
+                  <div v-if="filteredIcons.length > 0" class="icon-picker-grid">
+                    <div
+                        v-for="name in filteredIcons"
+                        :key="name"
+                        class="icon-grid-item"
+                        :class="{ 'is-active': menuForm.icon === name }"
+                        :title="name"
+                        @click="handleSelectIcon(name)"
+                    >
+                      <el-icon class="grid-icon"><component :is="name" /></el-icon>
+                      <span class="grid-icon-name">{{ name }}</span>
+                    </div>
+                  </div>
+                  <div v-else class="icon-empty">未找到匹配的图标</div>
+                </div>
+              </el-popover>
             </el-form-item>
           </el-col>
         </el-row>
@@ -238,9 +274,10 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, nextTick, h } from 'vue'
+import { ref, reactive, computed, onMounted, nextTick, h } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, Plus, Edit, Delete, Sort } from '@element-plus/icons-vue'
+import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 
 // 🎯 导入重写后的菜单前端接口契约
 import {
@@ -264,12 +301,23 @@ const parentMenuOptions = ref([])
 const isExpandAll = ref(false)
 const refreshTable = ref(true)
 
-// 高频 Element Plus 内置图标快速预设池
-const iconOptions = [
-  'Menu', 'Document', 'User', 'Lock', 'Setting', 'Calendar', 'Monitor', 'Folder',
-  'HomeFilled', 'FolderOpened', 'Notification', 'PieChart', 'Operation', 'Notebook',
-  'Promotion', 'Collection', 'Postcard', 'List'
-]
+// 全量 Element Plus 图标池（自动同步全部 290+ 内置图标）
+const allIconNames = Object.keys(ElementPlusIconsVue)
+const iconPopoverVisible = ref(false)
+const iconSearchKeyword = ref('')
+
+const filteredIcons = computed(() => {
+  const kw = iconSearchKeyword.value.trim().toLowerCase()
+  if (!kw) return allIconNames
+  return allIconNames.filter((name) => name.toLowerCase().includes(kw))
+})
+
+const isValidIcon = (name) => Boolean(name && ElementPlusIconsVue[name])
+
+const handleSelectIcon = (name) => {
+  menuForm.icon = name
+  iconPopoverVisible.value = false
+}
 
 // 统一过滤搜索参数（对应后端的 getMenuTreeList(menuName, isHidden) ）
 const queryParams = reactive({
@@ -512,16 +560,82 @@ onMounted(() => {
   color: var(--el-text-color-placeholder);
 }
 
-/* 弹框内图标下拉列表自定义项 */
-.icon-option-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+/* 弹框内全量图标网格选择器 */
+.selected-icon-preview {
+  color: var(--el-color-primary);
+  font-size: 16px;
 }
 
-.option-icon-preview {
-  font-size: 16px;
+.icon-picker-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.icon-picker-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.icon-count-text {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+}
+
+.icon-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.icon-grid-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  cursor: pointer;
   color: var(--el-text-color-regular);
+  transition: all 0.15s ease;
+}
+
+.icon-grid-item:hover {
+  background-color: var(--el-fill-color-light);
+  border-color: var(--el-border-color);
+  color: var(--el-color-primary);
+}
+
+.icon-grid-item.is-active {
+  background-color: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+}
+
+.grid-icon {
+  font-size: 18px;
+}
+
+.grid-icon-name {
+  font-size: 11px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icon-empty {
+  text-align: center;
+  padding: 24px 0;
+  font-size: 13px;
+  color: var(--el-text-color-placeholder);
 }
 
 .custom-dialog {

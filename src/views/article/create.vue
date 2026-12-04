@@ -12,6 +12,14 @@
         </span>
       </div>
       <div class="header-right">
+        <input
+            ref="mdFileInputRef"
+            type="file"
+            accept=".md,.markdown,text/markdown"
+            style="display: none"
+            @change="handleImportMdFile"
+        />
+        <el-button :icon="FolderOpened" class="action-btn" @click="triggerImportMd">导入 MD</el-button>
         <!-- 备份当前 Markdown 文本至 OSS 文本目录的按钮 -->
         <el-button :icon="Upload" :loading="backingUp" class="action-btn" @click="handleBackupText">备份文本</el-button>
         <el-button :icon="Document" :loading="isSaving" class="action-btn" @click="handleSaveDraft">保存草稿</el-button>
@@ -149,7 +157,7 @@
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Back, Document, Promotion, Loading, CircleCheck, Plus, Upload } from '@element-plus/icons-vue'
+import { Back, Document, Promotion, Loading, CircleCheck, Plus, Upload, FolderOpened } from '@element-plus/icons-vue'
 import { MdEditor } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 import { publishArticleAPI, getArticleDetailAPI, getCategoryListAPI, saveDraftAPI } from '@/api/article'
@@ -190,6 +198,7 @@ const saveStatusText = ref('草稿已就绪')
 const articleId = ref(null)
 const ossHost = ref('')
 const categoryList = ref([])
+const mdFileInputRef = ref(null)
 
 // 脏数据追踪：用于离开页面时防丢提示
 const hasUnsavedChanges = ref(false)
@@ -230,6 +239,155 @@ const validateImageFile = (file, maxSizeMB = MAX_COVER_SIZE_MB) => {
     return false
   }
   return true
+}
+
+// ================== 🎯 导入本地 Markdown 解析引擎 ==================
+
+const stripQuotes = (val = '') => val.trim().replace(/^(['"])(.*)\1$/, '$2').trim()
+
+/**
+ * 解析 Markdown 文件（支持 Typora / Obsidian / Hexo / Hugo 常见 YAML Front-Matter）
+ */
+const parseMarkdownFile = (rawText, fileName) => {
+  const normalized = rawText.replace(/^\uFEFF/, '')
+  const meta = { title: '', summary: '', tags: [], category: '' }
+  let body = normalized
+  let hasFrontMatter = false
+
+  const fmMatch = normalized.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/)
+  if (fmMatch) {
+    hasFrontMatter = true
+    const fmBlock = fmMatch[1]
+    body = normalized.slice(fmMatch[0].length)
+
+    const lines = fmBlock.split(/\r?\n/)
+    let currentListKey = ''
+
+    for (const line of lines) {
+      const listItemMatch = line.match(/^\s*-\s+(.+)$/)
+      if (listItemMatch && currentListKey) {
+        const val = stripQuotes(listItemMatch[1])
+        if (val) {
+          if (currentListKey === 'tags') meta.tags.push(val)
+          if (currentListKey === 'category' && !meta.category) meta.category = val
+        }
+        continue
+      }
+
+      const kvMatch = line.match(/^([a-zA-Z0-9_-]+)\s*:\s*(.*)$/)
+      if (!kvMatch) {
+        currentListKey = ''
+        continue
+      }
+
+      const key = kvMatch[1].toLowerCase()
+      const rawVal = kvMatch[2].trim()
+      currentListKey = ''
+
+      if (key === 'title') {
+        meta.title = stripQuotes(rawVal)
+      } else if (key === 'summary' || key === 'description' || key === 'excerpt') {
+        meta.summary = stripQuotes(rawVal)
+      } else if (key === 'category' || key === 'categories') {
+        if (!rawVal) {
+          currentListKey = 'category'
+        } else if (rawVal.startsWith('[') && rawVal.endsWith(']')) {
+          const items = rawVal.slice(1, -1).split(',').map(stripQuotes).filter(Boolean)
+          if (items[0]) meta.category = items[0]
+        } else {
+          meta.category = stripQuotes(rawVal)
+        }
+      } else if (key === 'tags' || key === 'tag') {
+        if (!rawVal) {
+          currentListKey = 'tags'
+        } else if (rawVal.startsWith('[') && rawVal.endsWith(']')) {
+          meta.tags.push(...rawVal.slice(1, -1).split(',').map(stripQuotes).filter(Boolean))
+        } else {
+          meta.tags.push(...rawVal.split(/[,，]/).map(stripQuotes).filter(Boolean))
+        }
+      }
+    }
+  }
+
+  // 若 Front-Matter 未提供标题，则优先取文件名（去掉 .md/.markdown 后缀）
+  if (!meta.title) {
+    meta.title = fileName.replace(/\.(md|markdown)$/i, '').trim()
+  }
+
+  // 去重标签
+  meta.tags = [...new Set(meta.tags)]
+  return { meta, body: body.trimStart(), hasFrontMatter }
+}
+
+const triggerImportMd = () => {
+  mdFileInputRef.value?.click()
+}
+
+const handleImportMdFile = async (event) => {
+  const input = event.target
+  const file = input?.files?.[0]
+  if (!file) return
+
+  // 清空 input 值，保证重复选择同名文件也能触发 change
+  input.value = ''
+
+  if (!/\.(md|markdown)$/i.test(file.name)) {
+    ElMessage.warning('请选择 .md 或 .markdown 格式的文件')
+    return
+  }
+  if (file.size / 1024 / 1024 > 10) {
+    ElMessage.warning('Markdown 文件大小不能超过 10MB')
+    return
+  }
+
+  if (articleForm.title.trim() || articleForm.content.trim()) {
+    try {
+      await ElMessageBox.confirm(
+        '当前编辑器已有内容，导入本地 Markdown 将覆盖标题与正文，是否继续？',
+        '导入覆盖确认',
+        {
+          confirmButtonText: '覆盖导入',
+          cancelButtonText: '取消',
+          type: 'warning'
+        }
+      )
+    } catch {
+      return
+    }
+  }
+
+  try {
+    const rawText = await file.text()
+    const { meta, body, hasFrontMatter } = parseMarkdownFile(rawText, file.name)
+
+    articleForm.title = meta.title.slice(0, 100)
+    articleForm.content = body
+    if (meta.summary) {
+      articleForm.summary = meta.summary.slice(0, 200)
+    }
+    if (meta.tags.length > 0) {
+      articleForm.tags = [...new Set([...articleForm.tags, ...meta.tags])]
+    }
+    if (meta.category && categoryList.value.length > 0) {
+      const matchedCat = categoryList.value.find(
+        (cat) => cat.categoryName?.toLowerCase() === meta.category.toLowerCase()
+      )
+      if (matchedCat) {
+        articleForm.categoryId = matchedCat.id
+      }
+    }
+
+    hasUnsavedChanges.value = true
+    handleAutoSave()
+    ElMessage.success(
+      hasFrontMatter
+        ? `已导入《${articleForm.title}》（已自动解析 Front-Matter 元数据）`
+        : `已导入《${articleForm.title}》`
+    )
+  } catch (error) {
+    console.error('导入 Markdown 失败:', error)
+    ElMessage.error('读取 Markdown 文件失败，请检查文件编码是否为 UTF-8')
+  }
 }
 
 // ================== 🎯 核心业务逻辑 ==================

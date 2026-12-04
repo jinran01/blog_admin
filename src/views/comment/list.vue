@@ -23,6 +23,15 @@
     </el-card>
 
     <el-card class="table-container" shadow="never" style="margin-top: 15px">
+      <div class="table-toolbar">
+        <div class="left-btn-group"></div>
+        <div class="right-btn-group">
+          <el-tooltip content="刷新列表" placement="top">
+            <el-button icon="Refresh" circle :loading="loading" @click="getList" />
+          </el-tooltip>
+        </div>
+      </div>
+
       <el-table :data="commentList" v-loading="loading" border stripe>
 <!--        <el-table-column label="ID" prop="id" width="80" align="center" />-->
         <el-table-column label="序号" type="index" width="70" align="center" />
@@ -60,14 +69,54 @@
 
         <el-table-column label="操作" width="220" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="scope">
-            <span v-if="scope.row.status === 0">
-              <el-button size="small" type="success" icon="Check" @click="handleAudit(scope.row.id, 1)">通过</el-button>
-              <el-button size="small" type="danger" icon="Close" @click="handleAudit(scope.row.id, 2)">拒绝</el-button>
-            </span>
-            <span v-else>
-              <el-button size="small" type="warning" icon="RefreshLeft" v-if="scope.row.status === 2" @click="handleAudit(scope.row.id, 1)">恢复通过</el-button>
-              <el-button size="small" type="danger" icon="Delete" @click="handleDelete(scope.row)">物理删除</el-button>
-            </span>
+            <template v-if="scope.row.status === 0">
+              <el-button
+                  type="success"
+                  link
+                  icon="Check"
+                  :loading="auditingId === scope.row.id"
+                  @click="handleAudit(scope.row.id, 1)"
+              >
+                通过
+              </el-button>
+              <el-button
+                  type="warning"
+                  link
+                  icon="Close"
+                  :loading="auditingId === scope.row.id"
+                  @click="handleAudit(scope.row.id, 2)"
+              >
+                拒绝
+              </el-button>
+              <el-button type="danger" link icon="Delete" @click="handleDelete(scope.row)">
+                删除
+              </el-button>
+            </template>
+            <template v-else>
+              <el-button
+                  v-if="scope.row.status === 2"
+                  type="success"
+                  link
+                  icon="RefreshLeft"
+                  :loading="auditingId === scope.row.id"
+                  @click="handleAudit(scope.row.id, 1)"
+              >
+                恢复通过
+              </el-button>
+              <el-button
+                  v-if="scope.row.status === 1"
+                  type="warning"
+                  link
+                  icon="Close"
+                  :loading="auditingId === scope.row.id"
+                  @click="handleAudit(scope.row.id, 2)"
+              >
+                驳回
+              </el-button>
+              <el-button type="danger" link icon="Delete" @click="handleDelete(scope.row)">
+                删除
+              </el-button>
+            </template>
           </template>
         </el-table-column>
       </el-table>
@@ -104,6 +153,7 @@ const statusMap = {
 }
 
 const loading = ref(false)
+const auditingId = ref(null)
 const commentList = ref([])
 const total = ref(0)
 const ossHost = ref('')
@@ -147,14 +197,16 @@ const resetQuery = () => {
 
 // 2. 核心：快速审核（通过/拒绝）
 const handleAudit = async (id, targetStatus) => {
+  if (auditingId.value === id) return
+  auditingId.value = id
   try {
-    const res = await auditCommentAPI({ id: id, status: targetStatus })
-
-      ElMessage.success('审批状态已变更')
-      await getList()
-
+    await auditCommentAPI({ id: id, status: targetStatus })
+    ElMessage.success('审批状态已变更')
+    await getList()
   } catch (err) {
     ElMessage.error('审批操作失败')
+  } finally {
+    auditingId.value = null
   }
 }
 
@@ -192,6 +244,12 @@ onMounted(async () => {
   padding: 20px;
   background-color: var(--el-bg-color-page);
   min-height: calc(100vh - 84px);
+}
+.table-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
 }
 .comment-content-text {
   color: #334155;

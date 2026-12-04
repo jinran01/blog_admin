@@ -20,6 +20,15 @@
     </el-card>
 
     <el-card class="table-container" shadow="never" style="margin-top: 15px">
+      <div class="table-toolbar">
+        <div class="left-btn-group"></div>
+        <div class="right-btn-group">
+          <el-tooltip content="刷新列表" placement="top">
+            <el-button icon="Refresh" circle :loading="loading" @click="getList" />
+          </el-tooltip>
+        </div>
+      </div>
+
       <el-table :data="linkList" v-loading="loading" border stripe>
         <el-table-column label="Logo" width="80" align="center">
           <template #default="scope">
@@ -44,16 +53,17 @@
         </el-table-column>
         <el-table-column label="创建时间" prop="createTime" width="170" align="center" />
 
-        <el-table-column label="操作" width="220" align="center" :fixed="isMobile ? false : 'right'">
+        <el-table-column label="操作" width="200" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="scope">
-            <span v-if="scope.row.status === 0">
-              <el-button size="small" type="success" icon="Check" @click="handleApprove(scope.row, 1)">通过</el-button>
-              <el-button size="small" type="danger" icon="Close" @click="handleApprove(scope.row, 2)">拒绝</el-button>
-            </span>
-            <span v-else>
-              <el-button size="small" type="primary" icon="Edit" @click="handleEdit(scope.row)">编辑</el-button>
-              <el-button size="small" type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>
-            </span>
+            <template v-if="scope.row.status === 0">
+              <el-button type="success" link icon="Check" @click="handleApprove(scope.row, 1)">通过</el-button>
+              <el-button type="warning" link icon="Close" @click="handleApprove(scope.row, 2)">拒绝</el-button>
+              <el-button type="danger" link icon="Delete" @click="handleDelete(scope.row)">删除</el-button>
+            </template>
+            <template v-else>
+              <el-button type="primary" link icon="Edit" @click="handleEdit(scope.row)">编辑</el-button>
+              <el-button type="danger" link icon="Delete" @click="handleDelete(scope.row)">删除</el-button>
+            </template>
           </template>
         </el-table-column>
       </el-table>
@@ -92,7 +102,7 @@
       <template #footer>
         <div class="dialog-footer">
           <el-button @click="dialog.visible = false">取 消</el-button>
-          <el-button type="primary" @click="submitForm">确 定</el-button>
+          <el-button type="primary" :loading="submitLoading" @click="submitForm">确 定</el-button>
         </div>
       </template>
     </el-dialog>
@@ -116,6 +126,7 @@ const statusMap = {
 
 const formRef = ref(null)
 const loading = ref(false)
+const submitLoading = ref(false)
 const linkList = ref([])
 const total = ref(0)
 
@@ -201,10 +212,12 @@ const handleEdit = (row) => {
 
 // 2. 提交审批或编辑
 const submitForm = async () => {
+  if (submitLoading.value) return
   if (formRef.value) {
     const valid = await formRef.value.validate().catch(() => false)
     if (!valid) return
   }
+  submitLoading.value = true
   try {
     await updateLinkAPI(form.value) // ✨ 变得极度清爽
     ElMessage.success('操作成功！')
@@ -212,6 +225,8 @@ const submitForm = async () => {
     await getList()
   } catch (err) {
     ElMessage.error('操作失败')
+  } finally {
+    submitLoading.value = false
   }
 }
 
@@ -238,6 +253,12 @@ onMounted(() => {
   padding: 20px;
   background-color: var(--el-bg-color-page);
   min-height: calc(100vh - 84px);
+}
+.table-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
 }
 /* 🎨 仅放在表格卡片内部的右下角 */
 .pagination-container-flex {

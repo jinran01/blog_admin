@@ -61,17 +61,19 @@
               :disabled="multipleSelection.length === 0"
               @click="handleBatchDelete"
           >
-            批量删除
-          </el-button>
-          <el-button
-              type="danger"
-              :icon="WarnTriangleFilled"
-              @click="handleClearAll"
-          >
-            一键清空日志
+            批量删除{{ multipleSelection.length > 0 ? ` (${multipleSelection.length})` : '' }}
           </el-button>
         </div>
         <div class="right-btn-group">
+          <el-button
+              type="danger"
+              plain
+              size="small"
+              :icon="WarnTriangleFilled"
+              @click="handleClearAll"
+          >
+            清空全部日志
+          </el-button>
           <el-button :icon="Refresh" circle @click="fetchLogList" />
         </div>
       </div>
@@ -162,17 +164,32 @@
       <!-- 核心大文本信息格式化（参数、结果、错误堆栈） -->
       <div class="payload-box-group">
         <div class="payload-item">
-          <h4 class="payload-title">请求参数 (Request Parameters)</h4>
+          <div class="payload-header">
+            <h4 class="payload-title">请求参数 (Request Parameters)</h4>
+            <el-button type="primary" link size="small" :icon="CopyDocument" @click="handleCopyText(formatJson(activeLog.params), '请求参数')">
+              复制
+            </el-button>
+          </div>
           <pre class="code-block">{{ formatJson(activeLog.params) }}</pre>
         </div>
 
         <div class="payload-item" v-if="activeLog.status === 1">
-          <h4 class="payload-title">返回结果 (Response Body)</h4>
+          <div class="payload-header">
+            <h4 class="payload-title">返回结果 (Response Body)</h4>
+            <el-button type="primary" link size="small" :icon="CopyDocument" @click="handleCopyText(formatJson(activeLog.result), '返回结果')">
+              复制
+            </el-button>
+          </div>
           <pre class="code-block">{{ formatJson(activeLog.result) }}</pre>
         </div>
 
         <div class="payload-item error-trace" v-if="activeLog.status === 0">
-          <h4 class="payload-title text-danger">异常堆栈信息 (Exception Stack Trace)</h4>
+          <div class="payload-header">
+            <h4 class="payload-title text-danger">异常堆栈信息 (Exception Stack Trace)</h4>
+            <el-button type="danger" link size="small" :icon="CopyDocument" @click="handleCopyText(activeLog.exceptionInfo, '异常堆栈')">
+              复制
+            </el-button>
+          </div>
           <pre class="code-block error-block">{{ activeLog.exceptionInfo }}</pre>
         </div>
       </div>
@@ -183,7 +200,7 @@
 <script setup>
 import { ref, reactive, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Search, Refresh, Delete, Document, WarnTriangleFilled } from '@element-plus/icons-vue'
+import { Search, Refresh, Delete, Document, WarnTriangleFilled, CopyDocument } from '@element-plus/icons-vue'
 
 // 💡 导入对应的日志 API
 // 需要您确保已在 src/api/system.js 或对应接口文件中定义了相关接口
@@ -356,6 +373,20 @@ const formatJson = (str) => {
   }
 }
 
+// 一键复制日志详情内容
+const handleCopyText = async (text, label) => {
+  if (!text || text === '无') {
+    ElMessage.warning(`${label}为空，无需复制`)
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success(`已复制${label}到剪贴板`)
+  } catch {
+    ElMessage.error('复制失败，请手动选中复制')
+  }
+}
+
 // 挂载加载
 onMounted(() => {
   fetchLogList()
@@ -404,8 +435,21 @@ onMounted(() => {
   gap: 15px;
 }
 
+.right-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.payload-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
 .payload-title {
-  margin: 0 0 8px 0;
+  margin: 0;
   font-size: 14px;
   color: #606266;
   border-left: 3px solid #409eff;

@@ -71,13 +71,13 @@
         <el-table-column label="创建时间" prop="createTime" width="180" align="center" />
 
         <!-- 动作操作栏：🎯 已经完美解耦为：分配菜单、分配权限 两个平行操作 -->
-        <el-table-column label="操作" width="340" align="center" :fixed="isMobile ? false : 'right'">
+        <el-table-column label="操作" width="260" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="{ row }">
             <el-button type="primary" link :icon="Menu" @click="handleAssignMenu(row)">
-              分配菜单
+              菜单
             </el-button>
             <el-button type="success" link :icon="Lock" @click="handleAssignPermission(row)">
-              分配权限
+              权限
             </el-button>
             <el-button type="warning" link :icon="Edit" @click="handleEditRole(row)">
               编辑
@@ -166,6 +166,13 @@
           <p class="drawer-subtitle">请在下方树形图勾选该角色允许访问的前端菜单导航：</p>
         </div>
 
+        <div class="tree-actions">
+          <el-button size="small" plain @click="handleTreeCheckAll(menuTreeRef, menuTreeData)">全选</el-button>
+          <el-button size="small" plain @click="handleTreeClear(menuTreeRef)">清空</el-button>
+          <el-button size="small" plain @click="handleTreeExpand(menuTreeRef, true)">展开全部</el-button>
+          <el-button size="small" plain @click="handleTreeExpand(menuTreeRef, false)">折叠全部</el-button>
+        </div>
+
         <div class="tree-wrapper">
           <el-tree
               ref="menuTreeRef"
@@ -200,6 +207,13 @@
         <div class="drawer-header-info">
           <h4 class="active-role-title">当前配置角色：<span class="highlight">{{ activeRole.roleName }}</span></h4>
           <p class="drawer-subtitle">请在下方权限资源树中，勾选当前角色允许调用的后端 API 接口动作：</p>
+        </div>
+
+        <div class="tree-actions">
+          <el-button size="small" plain @click="handleTreeCheckAll(permissionTreeRef, permissionTreeData)">全选</el-button>
+          <el-button size="small" plain @click="handleTreeClear(permissionTreeRef)">清空</el-button>
+          <el-button size="small" plain @click="handleTreeExpand(permissionTreeRef, true)">展开全部</el-button>
+          <el-button size="small" plain @click="handleTreeExpand(permissionTreeRef, false)">折叠全部</el-button>
         </div>
 
         <div class="tree-wrapper">
@@ -326,6 +340,38 @@ const getCheckedLeafKeys = (treeData, activeIds) => {
   }
   findLeaf(treeData)
   return leafKeys
+}
+
+const getAllNodeIds = (treeData) => {
+  const ids = []
+  const walk = (nodes) => {
+    nodes.forEach((node) => {
+      ids.push(node.id)
+      if (node.children && node.children.length > 0) {
+        walk(node.children)
+      }
+    })
+  }
+  walk(treeData || [])
+  return ids
+}
+
+const handleTreeCheckAll = (treeRef, treeData) => {
+  if (!treeRef) return
+  treeRef.setCheckedKeys(getAllNodeIds(treeData))
+}
+
+const handleTreeClear = (treeRef) => {
+  if (!treeRef) return
+  treeRef.setCheckedKeys([])
+}
+
+const handleTreeExpand = (treeRef, expanded) => {
+  if (!treeRef || !treeRef.store) return
+  const nodesMap = treeRef.store.nodesMap || {}
+  Object.values(nodesMap).forEach((node) => {
+    node.expanded = expanded
+  })
 }
 
 const handleQuery = () => {
@@ -628,6 +674,17 @@ onMounted(() => {
   margin: 0;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.tree-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tree-actions .el-button {
+  margin-left: 0;
 }
 
 .tree-wrapper {

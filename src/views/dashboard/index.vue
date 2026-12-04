@@ -11,11 +11,22 @@
 <!--        <span class="date-text">{{ currentDate }} </span>-->
 <!--        <span class="time-text">{{ currentTimeStr }}</span>-->
 <!--      </div>-->
-      <div class="digital-clock-box">
-        <div class="clock-date">{{ currentDate }}</div>
-        <div class="clock-time">
-          <span>{{ currentTimeStr }}</span>
+      <div class="welcome-right">
+        <div class="digital-clock-box">
+          <div class="clock-date">{{ currentDate }}</div>
+          <div class="clock-time">
+            <span>{{ currentTimeStr }}</span>
+          </div>
         </div>
+        <el-button
+            :icon="Refresh"
+            :loading="refreshing"
+            size="small"
+            plain
+            @click="handleRefreshDashboard"
+        >
+          刷新数据
+        </el-button>
       </div>
 
     </div>
@@ -106,7 +117,15 @@
     <!-- 5. 底部动态与快捷入口 -->
     <el-row :gutter="20" class="bottom-row">
       <el-col :xs="24" :lg="16">
-        <el-card shadow="never" header="最近发布的文章">
+        <el-card shadow="never">
+          <template #header>
+            <div class="card-header-between">
+              <span class="header-text">最近发布的文章</span>
+              <el-button type="primary" link size="small" @click="$router.push('/article/list')">
+                查看全部 →
+              </el-button>
+            </div>
+          </template>
           <el-table :data="recentArticles" style="width: 100%" stripe>
             <el-table-column prop="title" label="文章标题" min-width="200" show-overflow-tooltip />
             <el-table-column prop="category" label="分类" width="120" align="center">
@@ -150,7 +169,8 @@ import { ref, watch, onMounted, onUnmounted, computed } from 'vue'
 import { useUserStore } from '@/store/user'
 import { useAppStore } from '@/store/app'
 import { getDashboardStatsAPI } from '@/api/dashboard'
-import { Document, View, ChatLineSquare, UserFilled, EditPen, Setting, ChatDotRound, User } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { Document, View, ChatLineSquare, UserFilled, EditPen, Setting, ChatDotRound, User, Refresh } from '@element-plus/icons-vue'
 
 // 按需引入 ECharts（大幅减小打包体积）
 import echarts from '@/utils/echarts'
@@ -158,6 +178,7 @@ import echarts from '@/utils/echarts'
 const userStore = useUserStore()
 const appStore = useAppStore()
 const mapLoading = ref(false)
+const refreshing = ref(false)
 
 // 存储图表实例与容器观察器，便于销毁，防止内存泄漏
 let trendChartInstance = null
@@ -542,6 +563,17 @@ const loadDashboardData = async () => {
   }
 }
 
+const handleRefreshDashboard = async () => {
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    await loadDashboardData()
+    ElMessage.success('看板数据已刷新')
+  } finally {
+    refreshing.value = false
+  }
+}
+
 onMounted(async () => {
   initCharts()
   // 启动实时时钟
@@ -705,6 +737,18 @@ onUnmounted(() => {
 .nav-icon.blue { color: #1890ff; }
 .nav-icon.green { color: #52c41a; }
 .nav-item span { font-size: 13px; font-weight: 500; }
+.welcome-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.card-header-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .digital-clock-box {
   display: flex;
   flex-direction: column;
@@ -745,6 +789,10 @@ onUnmounted(() => {
   }
   .welcome-text h2 {
     font-size: 18px;
+  }
+  .welcome-right {
+    width: 100%;
+    justify-content: space-between;
   }
   .digital-clock-box {
     align-items: flex-start;

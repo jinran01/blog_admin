@@ -80,6 +80,11 @@
 
         <div class="header-right">
           <div class="toolbar">
+            <el-tooltip content="访问博客前台" placement="bottom">
+              <el-icon class="toolbar-icon" @click="openBlogFrontend">
+                <Promotion />
+              </el-icon>
+            </el-tooltip>
             <el-tooltip :content="isDark ? '切换亮色模式' : '切换暗黑模式'" placement="bottom">
               <el-icon class="toolbar-icon" @click="toggleDark">
                 <Moon v-if="!isDark" />
@@ -128,7 +133,8 @@ import { resetDynamicRoutes } from '@/router'
 import { useUserStore } from '@/store/user'
 import { useAppStore } from '@/store/app'
 import { ElMessage } from 'element-plus'
-import { Fold, Expand, ArrowDown, FullScreen, Moon, Sunny } from '@element-plus/icons-vue'
+import { Fold, Expand, ArrowDown, FullScreen, Moon, Sunny, Promotion } from '@element-plus/icons-vue'
+import { getConfig } from '@/api/system'
 import { useDevice } from '@/composables/useDevice'
 import { getAbsoluteUrl } from '@/utils/oss'
 import SidebarMenuItem from './components/SidebarMenuItem.vue'
@@ -196,6 +202,24 @@ onUnmounted(() => {
 
 const toggleDark = () => appStore.toggleDark()
 const toggleFullScreen = () => appStore.toggleFullScreen()
+
+const cachedSiteDomain = ref('')
+const openBlogFrontend = async () => {
+  try {
+    if (!cachedSiteDomain.value) {
+      const config = await getConfig()
+      cachedSiteDomain.value = config?.siteDomain || ''
+    }
+    if (cachedSiteDomain.value) {
+      window.open(cachedSiteDomain.value, '_blank', 'noopener,noreferrer')
+    } else {
+      ElMessage.warning('尚未配置站点域名，请先在「站点设置」中配置')
+      router.push('/system/site')
+    }
+  } catch {
+    ElMessage.error('获取站点域名失败')
+  }
+}
 
 const toggleCollapse = () => {
   if (isMobile.value) {

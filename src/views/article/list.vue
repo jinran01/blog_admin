@@ -145,11 +145,24 @@
     <!-- 文章正文云端渲染预览（Drawer 抽屉式设计） -->
     <el-drawer
         v-model="drawerVisible"
-        title="文章云端正文预览"
         size="800px"
         direction="rtl"
         destroy-on-close
     >
+      <template #header>
+        <div class="drawer-header-bar">
+          <span class="drawer-header-title">文章云端正文预览</span>
+          <el-button
+              v-if="activeArticle.id"
+              type="primary"
+              size="small"
+              :icon="Edit"
+              @click="handleEditFromPreview"
+          >
+            编辑此文章
+          </el-button>
+        </div>
+      </template>
       <div v-loading="drawerLoading" class="preview-drawer-content">
         <div class="preview-header">
           <h1 class="preview-title">{{ activeArticle.title }}</h1>
@@ -276,6 +289,13 @@ const handleEditArticle = (row) => {
     path: '/article/create',
     query: { id: row.id }
   })
+}
+
+// 从预览抽屉直接进入编辑页
+const handleEditFromPreview = () => {
+  if (!activeArticle.value?.id) return
+  drawerVisible.value = false
+  handleEditArticle(activeArticle.value)
 }
 
 // 删除文章
@@ -410,6 +430,21 @@ onMounted(async () => {
 }
 
 /* 抽屉预览样式 */
+.drawer-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding-right: 12px;
+}
+
+.drawer-header-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
 .preview-drawer-content {
   padding: 10px 20px;
 }

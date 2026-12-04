@@ -188,7 +188,7 @@
                 v-if="activeArticle.id"
                 size="small"
                 :icon="Download"
-                :disabled="drawerLoading || !previewMarkdownContent"
+                :disabled="drawerLoading || !previewLoaded"
                 @click="handleExportMarkdown"
             >
               导出 .md
@@ -275,6 +275,7 @@ const ossHost = ref('')
 const drawerVisible = ref(false)
 const activeArticle = ref({})
 const previewMarkdownContent = ref('')
+const previewLoaded = ref(false)
 
 // 查询参数封装 (继承自 BasePageParam)
 const queryParams = reactive({
@@ -357,7 +358,7 @@ const handleEditFromPreview = () => {
 
 // 导出当前预览文章为本地 .md 文件
 const handleExportMarkdown = () => {
-  if (!previewMarkdownContent.value) {
+  if (!previewLoaded.value || !previewMarkdownContent.value) {
     ElMessage.warning('暂无可导出的正文内容')
     return
   }
@@ -470,6 +471,7 @@ const handleDeleteArticle = (row) => {
 // 🎯 查看详细预览（在抽屉内发起 OSS 的 GET 请求解密明文 Markdown）
 const handleViewDetail = async (row) => {
   activeArticle.value = { ...row }
+  previewLoaded.value = false
   previewMarkdownContent.value = '正在从云端 OSS 解包并读取文章正文，请稍候...'
   drawerVisible.value = true
   drawerLoading.value = true
@@ -479,21 +481,21 @@ const handleViewDetail = async (row) => {
     const isOssPath = contentPath && contentPath.endsWith('.md') && contentPath.includes('/texts/')
 
     if (isOssPath) {
-      // 通过之前初始化的 ossHost 直接下载云端正文
-      const response = await fetch(`${ossHost.value}/${contentPath}`)
+      const response = await fetch(getAbsoluteUrl(contentPath, ossHost.value))
       if (response.ok) {
         const rawText = await response.text()
-        // 🎯 核心：对下载下来的 Markdown 纯文本内所有的相对路径图片进行“复水”还原，使其能在预览抽屉正常渲染
         previewMarkdownContentPoints(rawText)
+        previewLoaded.value = true
       } else {
         throw new Error('下载失败')
       }
     } else {
-      // 容错兜底：如果数据库里是直接写的明文（旧数据），直接赋值
       previewMarkdownContent.value = contentPath || '该文章暂无正文内容。'
+      previewLoaded.value = Boolean(contentPath)
     }
   } catch (error) {
     console.error('正文下载反序列化失败:', error)
+    previewLoaded.value = false
     previewMarkdownContent.value = `### 💥 正文载入异常\n\n正文由于云端存储连接中断或 CORS 跨域限制，无法加载。 \n\n文件路径: \`${row.content}\``
   } finally {
     drawerLoading.value = false
@@ -505,18 +507,17 @@ const previewMarkdownContentPoints = (rawText) => {
   previewMarkdownContent.value = transformContentToAbsolute(rawText)
 }
 
-// 初始化生命周期
+// 初始化生命周期（并行拉取配置、分类与首屏列表）
 onMounted(async () => {
   loading.value = true
   try {
-    ossHost.value = await getOssHost()
-
-    // 拉取真实系统分类数据，用于下拉选择框
-    const categories = await getCategoryListAPI()
+    const [host, categories] = await Promise.all([
+      getOssHost(),
+      getCategoryListAPI(),
+      fetchArticleList()
+    ])
+    ossHost.value = host
     categoryList.value = categories || []
-
-    // 展现第一页列表数据
-    await fetchArticleList()
   } catch (e) {
     console.error('初始化列表失败:', e)
     ElMessage.error('加载系统配置失败')

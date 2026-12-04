@@ -45,18 +45,22 @@ export default defineConfig(({ mode }) => {
                         groups: [
                             {
                                 name: 'vue-vendor',
-                                test: /[\\/]node_modules[\\/](vue|vue-router|pinia)[\\/]/
+                                priority: 25,
+                                test: /preload-helper|[\\/]node_modules[\\/](vue|vue-router|pinia|axios)[\\/]/
                             },
                             {
-                                name: 'element-plus',
-                                test: /[\\/]node_modules[\\/](element-plus|@element-plus)[\\/]/
+                                name: 'element-core',
+                                priority: 20,
+                                test: /[\\/]node_modules[\\/](element-plus[\\/]es[\\/](hooks|utils|tokens|constants|locale|components[\\/](config-provider|button|input|form|icon|message|message-box|loading))|@element-plus[\\/]icons-vue|@floating-ui|async-validator|dayjs|lodash-es)[\\/]/
                             },
                             {
                                 name: 'echarts',
+                                priority: 10,
                                 test: /[\\/]node_modules[\\/](echarts|zrender)[\\/]/
                             },
                             {
                                 name: 'md-editor',
+                                priority: 10,
                                 test: /[\\/]node_modules[\\/]md-editor-v3[\\/]/
                             }
                         ]

@@ -224,15 +224,15 @@
                       style="width: 100%"
                   >
                     <template #prefix>
-                      <el-icon v-if="menuForm.icon && isValidIcon(menuForm.icon)" class="selected-icon-preview">
-                        <component :is="menuForm.icon" />
+                      <el-icon v-if="getIconComponent(menuForm.icon)" class="selected-icon-preview">
+                        <component :is="getIconComponent(menuForm.icon)" />
                       </el-icon>
                       <el-icon v-else><Search /></el-icon>
                     </template>
                   </el-input>
                 </template>
 
-                <div class="icon-picker-panel">
+                <div v-if="iconPopoverVisible" class="icon-picker-panel">
                   <div class="icon-picker-header">
                     <el-input
                         v-model="iconSearchKeyword"
@@ -252,7 +252,7 @@
                         :title="name"
                         @click="handleSelectIcon(name)"
                     >
-                      <el-icon class="grid-icon"><component :is="name" /></el-icon>
+                      <el-icon class="grid-icon"><component :is="getIconComponent(name)" /></el-icon>
                       <span class="grid-icon-name">{{ name }}</span>
                     </div>
                   </div>
@@ -274,10 +274,10 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, nextTick, h } from 'vue'
+import { ref, reactive, computed, shallowRef, watch, onMounted, nextTick, h } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, Plus, Edit, Delete, Sort } from '@element-plus/icons-vue'
-import * as ElementPlusIconsVue from '@element-plus/icons-vue'
+import { COMMON_MENU_ICONS, loadAllElementIcons } from '@/utils/icons'
 
 // 🎯 导入重写后的菜单前端接口契约
 import {
@@ -287,8 +287,10 @@ import {
   deleteMenuAPI
 } from '@/api/menu'
 import { useDevice } from '@/composables/useDevice'
+import { useAppStore } from '@/store/app'
 
 const { isMobile } = useDevice()
+const appStore = useAppStore()
 
 const queryFormRef = ref(null)
 const menuFormRef = ref(null)
@@ -301,18 +303,33 @@ const parentMenuOptions = ref([])
 const isExpandAll = ref(false)
 const refreshTable = ref(true)
 
-// 全量 Element Plus 图标池（自动同步全部 290+ 内置图标）
-const allIconNames = Object.keys(ElementPlusIconsVue)
+// 全量 Element Plus 图标池（按需异步加载，避免把 290+ 图标打入首屏包）
+const iconMap = shallowRef({ ...COMMON_MENU_ICONS })
+const allIconNames = computed(() => Object.keys(iconMap.value))
 const iconPopoverVisible = ref(false)
 const iconSearchKeyword = ref('')
 
-const filteredIcons = computed(() => {
-  const kw = iconSearchKeyword.value.trim().toLowerCase()
-  if (!kw) return allIconNames
-  return allIconNames.filter((name) => name.toLowerCase().includes(kw))
+const ensureAllIconsLoaded = async () => {
+  try {
+    iconMap.value = await loadAllElementIcons()
+  } catch (error) {
+    console.error('按需加载全量图标失败:', error)
+  }
+}
+
+watch(iconPopoverVisible, (visible) => {
+  if (visible && Object.keys(iconMap.value).length <= Object.keys(COMMON_MENU_ICONS).length) {
+    ensureAllIconsLoaded()
+  }
 })
 
-const isValidIcon = (name) => Boolean(name && ElementPlusIconsVue[name])
+const filteredIcons = computed(() => {
+  const kw = iconSearchKeyword.value.trim().toLowerCase()
+  if (!kw) return allIconNames.value
+  return allIconNames.value.filter((name) => name.toLowerCase().includes(kw))
+})
+
+const getIconComponent = (name) => (name ? iconMap.value[name] || null : null)
 
 const handleSelectIcon = (name) => {
   menuForm.icon = name
@@ -450,6 +467,7 @@ const submitMenuForm = () => {
         ElMessage.success(`${dialogTitle.value}成功`)
         dialogVisible.value = false
         fetchMenuTree() // 刷新主表格
+        appStore.fetchMyMenus(true).catch(() => {}) // 实时同步左侧导航菜单
       } catch (error) {
         console.error('保存菜单配置失败:', error)
       } finally {
@@ -478,6 +496,7 @@ const handleDeleteMenu = (row) => {
       await deleteMenuAPI(row.id)
       ElMessage.success('菜单及其所有子后代项已成功移除')
       fetchMenuTree()
+      appStore.fetchMyMenus(true).catch(() => {}) // 实时同步左侧导航菜单
     } catch (error) {
       console.error('删除菜单路由失败:', error)
     }

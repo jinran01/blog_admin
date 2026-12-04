@@ -618,16 +618,26 @@ const handleBatchUpload = async (event) => {
   let instantCount = 0
 
   try {
-    for (const file of validFiles) {
-      try {
-        const result = await uploadToOSS(file, 'image')
-        successCount++
-        if (result.instant) instantCount++
-      } catch (err) {
-        console.error(`上传 ${file.name} 失败:`, err)
-        ElMessage.error(`上传失败：${file.name}`)
+    // 使用 3 并发工作池批量上传，并等待入库登记完成，确保下方刷新列表能立刻看到新素材
+    const CONCURRENCY = 3
+    let cursor = 0
+    const worker = async () => {
+      while (cursor < validFiles.length) {
+        const file = validFiles[cursor++]
+        try {
+          const result = await uploadToOSS(file, 'image', { awaitRecord: true })
+          successCount++
+          if (result.instant) instantCount++
+        } catch (err) {
+          console.error(`上传 ${file.name} 失败:`, err)
+          ElMessage.error(`上传失败：${file.name}`)
+        }
       }
     }
+
+    await Promise.all(
+      Array.from({ length: Math.min(CONCURRENCY, validFiles.length) }, () => worker())
+    )
 
     if (successCount > 0) {
       const msg = instantCount > 0

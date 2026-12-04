@@ -9,7 +9,8 @@ export function checkOssFileAPI(md5, bizType = 'image') {
     return request({
         url: '/sys/oss/check',
         method: 'get',
-        params: { md5, bizType }
+        params: { md5, bizType },
+        timeout: 2500 // 秒传校验采用短超时，超时直接降级走正常直传
     })
 }
 

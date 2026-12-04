@@ -2,6 +2,7 @@ import axios from 'axios';
 import { ElMessage } from 'element-plus';
 import router, { resetDynamicRoutes } from '@/router';
 import { useUserStore } from '@/store/user';
+import { normalizeDateTimeFields } from '@/utils/date';
 
 const service = axios.create({
     baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
@@ -87,7 +88,7 @@ service.interceptors.response.use(
         const res = response.data;
 
         if (res.code === 200) {
-            return res.data;
+            return normalizeDateTimeFields(res.data);
         }
 
         // 业务码 401 处理

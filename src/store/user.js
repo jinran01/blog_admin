@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { updateProfileAPI } from '@/api/user'
+import { formatDateTime } from '@/utils/date'
 
 /**
  * 安全解析本地缓存的用户信息，防止异常 JSON 导致应用启动白屏
@@ -9,7 +10,13 @@ const parseStoredUserInfo = () => {
     try {
         const raw = localStorage.getItem('blog_userInfo')
         const parsed = raw ? JSON.parse(raw) : {}
-        return parsed && typeof parsed === 'object' ? parsed : {}
+        if (parsed && typeof parsed === 'object') {
+            if (parsed.createTime) {
+                parsed.createTime = formatDateTime(parsed.createTime)
+            }
+            return parsed
+        }
+        return {}
     } catch {
         localStorage.removeItem('blog_userInfo')
         return {}
@@ -49,7 +56,7 @@ export const useUserStore = defineStore('user', () => {
             phone: pick('phone'),
             email: pick('email'),
             roleName: pick('roleName'),
-            createTime: pick('createTime')
+            createTime: formatDateTime(pick('createTime'))
         }
         localStorage.setItem('blog_userInfo', JSON.stringify(userInfo.value))
     }

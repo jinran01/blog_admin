@@ -3,28 +3,46 @@ import { getOSSSignatureAPI } from '@/api/system'
 import { checkOssFileAPI, recordOssFileAPI } from '@/api/oss'
 import { useAppStore } from '@/store/app'
 
-const MD5_CHUNK_SIZE = 2 * 1024 * 1024 // 2MB 分片计算 MD5，避免大文件阻塞主线程
+const MD5_CHUNK_SIZE = 2 * 1024 * 1024 // 2MB 分片计算 MD5
 
-/**
- * 统一解析 OSS 签名响应结构，兼容 { params: { ... } } 与平铺结构
- */
-const normalizeSignature = (res) => {
-    const data = res?.params || res || {}
-    return {
-        host: data.host || '',
-        policy: data.policy || '',
-        signature: data.signature || '',
-        dir: data.dir || '',
-        OSSAccessKeyId: data.OSSAccessKeyId || data.accessId || ''
+// 复用的后台 MD5 Worker 实例及并发任务回调表
+let md5Worker = null
+let md5TaskSeq = 0
+const md5PendingTasks = new Map()
+
+const getMd5Worker = () => {
+    if (typeof Worker === 'undefined') return null
+    if (md5Worker) return md5Worker
+    try {
+        md5Worker = new Worker(new URL('./md5.worker.js', import.meta.url), { type: 'module' })
+        md5Worker.onmessage = (event) => {
+            const { id, md5, error } = event.data || {}
+            const task = md5PendingTasks.get(id)
+            if (!task) return
+            md5PendingTasks.delete(id)
+            if (error) {
+                task.reject(new Error(error))
+            } else {
+                task.resolve(md5)
+            }
+        }
+        md5Worker.onerror = (err) => {
+            const error = new Error(err?.message || 'MD5 Worker 运行异常')
+            md5PendingTasks.forEach((task) => task.reject(error))
+            md5PendingTasks.clear()
+            md5Worker?.terminate()
+            md5Worker = null
+        }
+        return md5Worker
+    } catch {
+        return null
     }
 }
 
 /**
- * 计算文件 32 位小写 MD5（分片增量计算）
- * @param {File|Blob} file
- * @returns {Promise<string>}
+ * 主线程降级版分片 MD5 计算（每片让出宏任务，避免长时间锁死 UI）
  */
-export const computeFileMd5 = (file) => {
+const computeFileMd5Fallback = (file) => {
     return new Promise((resolve, reject) => {
         const chunks = Math.ceil(file.size / MD5_CHUNK_SIZE) || 1
         let currentChunk = 0
@@ -41,7 +59,7 @@ export const computeFileMd5 = (file) => {
             spark.append(e.target.result)
             currentChunk++
             if (currentChunk < chunks) {
-                loadNext()
+                setTimeout(loadNext, 0)
             } else {
                 resolve(spark.end().toLowerCase())
             }
@@ -52,6 +70,43 @@ export const computeFileMd5 = (file) => {
         }
 
         loadNext()
+    })
+}
+
+/**
+ * 统一解析 OSS 签名响应结构，兼容 { params: { ... } } 与平铺结构
+ */
+const normalizeSignature = (res) => {
+    const data = res?.params || res || {}
+    return {
+        host: data.host || '',
+        policy: data.policy || '',
+        signature: data.signature || '',
+        dir: data.dir || '',
+        OSSAccessKeyId: data.OSSAccessKeyId || data.accessId || ''
+    }
+}
+
+/**
+ * 计算文件 32 位小写 MD5（优先在 Web Worker 后台线程计算，零阻塞主线程）
+ * @param {File|Blob} file
+ * @returns {Promise<string>}
+ */
+export const computeFileMd5 = (file) => {
+    const worker = getMd5Worker()
+    if (!worker) {
+        return computeFileMd5Fallback(file)
+    }
+
+    return new Promise((resolve, reject) => {
+        const id = ++md5TaskSeq
+        md5PendingTasks.set(id, { resolve, reject })
+        try {
+            worker.postMessage({ id, file })
+        } catch {
+            md5PendingTasks.delete(id)
+            computeFileMd5Fallback(file).then(resolve, reject)
+        }
     })
 }
 
@@ -113,9 +168,12 @@ export const transformContentToAbsolute = (content, customHost) => {
  * 统一的阿里云 OSS 表单直传方法（内置 MD5 秒传校验 + 上传后自动登记入库）
  * @param {File} file 待上传文件对象
  * @param {'image'|'text'} type 上传目录类型
+ * @param {Object} [options]
+ * @param {boolean} [options.awaitRecord=false] 是否等待登记入库完成后再返回（素材管理页等需立刻刷新列表的场景传 true）
  * @returns {Promise<{ url: string, key: string, host: string, instant: boolean }>}
  */
-export const uploadToOSS = async (file, type = 'image') => {
+export const uploadToOSS = async (file, type = 'image', options = {}) => {
+    const { awaitRecord = false } = options
     const appStore = useAppStore()
 
     // 1. 计算文件 MD5 并尝试秒传校验
@@ -178,28 +236,36 @@ export const uploadToOSS = async (file, type = 'image') => {
     const cleanHost = host.replace(/\/+$/, '')
     const finalUrl = `${cleanHost}/${key}`
 
-    // 3. 直传成功后向后端登记入库（异步失败不阻断本次上传返回值）
+    // 3. 直传成功后登记入库：默认后台静默执行不阻塞回显，需立刻刷列表时可传 awaitRecord: true
     if (fileMd5) {
-        try {
-            const recorded = await recordOssFileAPI({
-                fileMd5,
-                fileKey: key,
-                fileUrl: finalUrl,
-                originalName: file.name,
-                fileSize: file.size,
-                contentType: file.type || '',
-                bizType: type
-            })
-            if (recorded?.fileKey) {
-                return {
-                    url: recorded.fileUrl || finalUrl,
-                    key: recorded.fileKey,
-                    host: cleanHost,
-                    instant: false
+        const recordTask = recordOssFileAPI({
+            fileMd5,
+            fileKey: key,
+            fileUrl: finalUrl,
+            originalName: file.name,
+            fileSize: file.size,
+            contentType: file.type || '',
+            bizType: type
+        })
+
+        if (awaitRecord) {
+            try {
+                const recorded = await recordTask
+                if (recorded?.fileKey) {
+                    return {
+                        url: recorded.fileUrl || finalUrl,
+                        key: recorded.fileKey,
+                        host: cleanHost,
+                        instant: false
+                    }
                 }
+            } catch (recordErr) {
+                console.error('OSS 文件登记入库失败:', recordErr)
             }
-        } catch (recordErr) {
-            console.error('OSS 文件登记入库失败:', recordErr)
+        } else {
+            recordTask.catch((recordErr) => {
+                console.error('OSS 文件登记入库失败:', recordErr)
+            })
         }
     }
 

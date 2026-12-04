@@ -10,17 +10,15 @@ import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
 import 'element-plus/es/components/loading/style/css'
 import { ElLoading } from 'element-plus'
-import * as ElementPlusIconsVue from '@element-plus/icons-vue'
+import { registerCommonIcons } from './utils/icons'
 
 import './styles/mobile.css'
 
 const app = createApp(App)
 const pinia = createPinia()
 
-// 统一注册 Element Plus 图标，支持后端动态菜单按名称渲染 <component :is="item.icon" />
-for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
-    app.component(key, component)
-}
+// 仅注册常用菜单图标，避免将全量 290+ 图标打入首屏包（冷门图标由组件按需懒加载）
+registerCommonIcons(app)
 
 app.use(pinia)
 app.use(router)

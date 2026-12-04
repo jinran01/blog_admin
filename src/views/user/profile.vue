@@ -11,9 +11,10 @@
                 class="avatar-uploader"
                 :show-file-list="false"
                 :auto-upload="false"
+                :disabled="avatarUploading"
                 @change="handleAvatarChange"
             >
-              <div class="avatar-preview-container">
+              <div class="avatar-preview-container" v-loading="avatarUploading">
                 <el-avatar
                     :size="120"
                     :src="getAbsoluteUrl(userForm.avatar) || defaultAvatar"
@@ -183,6 +184,7 @@ const passwordFormRef = ref(null)
 
 // 响应式状态控制
 const pageLoading = ref(false)
+const avatarUploading = ref(false)
 const submitLoading = ref(false)
 const activeTab = ref('basic')
 const ossHost = ref('')
@@ -258,7 +260,7 @@ const handleAvatarChange = async (uploadFile) => {
     return
   }
 
-  pageLoading.value = true
+  avatarUploading.value = true
   try {
     const uploadResult = await uploadToOSS(rawFile, 'image')
     userForm.avatar = uploadResult.key // 保存相对路径给表单对象
@@ -278,7 +280,7 @@ const handleAvatarChange = async (uploadFile) => {
   } catch (error) {
     ElMessage.error('更换头像失败，请检查配置')
   } finally {
-    pageLoading.value = false
+    avatarUploading.value = false
   }
 }
 

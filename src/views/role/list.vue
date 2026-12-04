@@ -241,7 +241,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, nextTick } from 'vue'
+import { ref, reactive, onMounted, nextTick, h } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, Plus, Edit, Delete, Share, Menu, Lock } from '@element-plus/icons-vue'
 
@@ -540,16 +540,15 @@ const submitRolePermissions = async () => {
 
 const handleDeleteRole = (row) => {
   ElMessageBox.confirm(
-      `警告：确定要永久删除角色「${row.roleName}」吗？<br/><br/>
-    <span style="color: #ff2a6d; font-weight: bold;">
-      [高危影响]：删除角色属于物理操作，删除后对应名下已绑定该角色的所有用户账号将自动失去全部路由导航与后端接口调用的权限！
-    </span>`,
+      h('div', null, [
+        h('p', { style: 'margin: 0 0 10px 0;' }, `警告：确定要永久删除角色「${row.roleName}」吗？`),
+        h('p', { style: 'margin: 0; color: #ff2a6d; font-weight: bold;' }, '[高危影响]：删除角色属于物理操作，删除后对应名下已绑定该角色的所有用户账号将自动失去全部路由导航与后端接口调用的权限！')
+      ]),
       '系统角色安全警告',
       {
         confirmButtonText: '确定删除角色',
         cancelButtonText: '取消',
-        type: 'warning',
-        dangerouslyUseHTMLString: true
+        type: 'warning'
       }
   ).then(async () => {
     try {

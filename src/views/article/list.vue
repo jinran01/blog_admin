@@ -121,7 +121,7 @@
                 :active-value="1"
                 :inactive-value="0"
                 :loading="topLoadingId === row.id"
-                @change="(val) => handleTopChange(row, val)"
+                :before-change="() => handleTopChange(row)"
             />
           </template>
         </el-table-column>
@@ -136,7 +136,7 @@
                 active-text="发布"
                 inactive-text="草稿"
                 :loading="statusLoadingId === row.id"
-                @change="(val) => handleStatusChange(row, val)"
+                :before-change="() => handleStatusChange(row)"
             />
           </template>
         </el-table-column>
@@ -183,15 +183,26 @@
       <template #header>
         <div class="drawer-header-bar">
           <span class="drawer-header-title">文章云端正文预览</span>
-          <el-button
-              v-if="activeArticle.id"
-              type="primary"
-              size="small"
-              :icon="Edit"
-              @click="handleEditFromPreview"
-          >
-            编辑此文章
-          </el-button>
+          <div class="drawer-header-actions">
+            <el-button
+                v-if="activeArticle.id"
+                size="small"
+                :icon="Download"
+                :disabled="drawerLoading || !previewMarkdownContent"
+                @click="handleExportMarkdown"
+            >
+              导出 .md
+            </el-button>
+            <el-button
+                v-if="activeArticle.id"
+                type="primary"
+                size="small"
+                :icon="Edit"
+                @click="handleEditFromPreview"
+            >
+              编辑此文章
+            </el-button>
+          </div>
         </div>
       </template>
       <div v-loading="drawerLoading" class="preview-drawer-content">
@@ -224,7 +235,7 @@
 import { ref, reactive, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Search, Refresh, Plus, Edit, Delete, View } from '@element-plus/icons-vue'
+import { Search, Refresh, Plus, Edit, Delete, View, Download } from '@element-plus/icons-vue'
 
 // 🎯 导入 md-editor-v3 的预览专用小巧组件 MdPreview
 import { MdPreview } from 'md-editor-v3'
@@ -284,7 +295,11 @@ const fetchArticleList = async () => {
   loading.value = true
   try {
     const res = await getArticleListAPI(queryParams)
-    articleList.value = res.records || []
+    articleList.value = (res.records || []).map((item) => ({
+      ...item,
+      isTop: Number(item.isTop) === 1 || item.isTop === true ? 1 : 0,
+      status: Number(item.status) === 1 || item.status === true ? 1 : 0
+    }))
     total.value = res.total || 0
   } catch (error) {
     console.error('获取文章列表失败', error)
@@ -340,6 +355,26 @@ const handleEditFromPreview = () => {
   handleEditArticle(activeArticle.value)
 }
 
+// 导出当前预览文章为本地 .md 文件
+const handleExportMarkdown = () => {
+  if (!previewMarkdownContent.value) {
+    ElMessage.warning('暂无可导出的正文内容')
+    return
+  }
+  const safeTitle = (activeArticle.value?.title || `article_${activeArticle.value?.id || 'export'}`)
+    .replace(/[\\/:*?"<>|]/g, '_')
+  const blob = new Blob([previewMarkdownContent.value], { type: 'text/markdown;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${safeTitle}.md`
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+  ElMessage.success(`已导出 ${safeTitle}.md`)
+}
+
 // 表格勾选变化
 const handleSelectionChange = (selection) => {
   selectedIds.value = selection.map((item) => item.id)
@@ -375,29 +410,33 @@ const handleBatchDelete = () => {
   }).catch(() => {})
 }
 
-// 快捷切换发布/草稿状态
-const handleStatusChange = async (row, newStatus) => {
+// 快捷切换发布/草稿状态（before-change 仅在用户主动点击时触发）
+const handleStatusChange = async (row) => {
+  const newStatus = row.status === 1 ? 0 : 1
   statusLoadingId.value = row.id
   try {
     await updateArticleStatusAPI(row.id, newStatus)
     ElMessage.success(newStatus === 1 ? `文章《${row.title}》已发布` : `文章《${row.title}》已转为草稿`)
+    return true
   } catch (e) {
-    row.status = newStatus === 1 ? 0 : 1
     console.error('切换文章状态失败:', e)
+    return false
   } finally {
     statusLoadingId.value = null
   }
 }
 
-// 快捷切换置顶状态
-const handleTopChange = async (row, newTop) => {
+// 快捷切换置顶状态（before-change 仅在用户主动点击时触发）
+const handleTopChange = async (row) => {
+  const newTop = row.isTop === 1 ? 0 : 1
   topLoadingId.value = row.id
   try {
     await updateArticleTopAPI(row.id, newTop)
     ElMessage.success(newTop === 1 ? `文章《${row.title}》已置顶` : `文章《${row.title}》已取消置顶`)
+    return true
   } catch (e) {
-    row.isTop = newTop === 1 ? 0 : 1
     console.error('切换文章置顶失败:', e)
+    return false
   } finally {
     topLoadingId.value = null
   }
@@ -542,6 +581,12 @@ onMounted(async () => {
   gap: 12px;
   width: 100%;
   padding-right: 12px;
+}
+
+.drawer-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .drawer-header-title {

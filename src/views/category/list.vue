@@ -130,7 +130,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, h } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, Plus, Edit, Delete } from '@element-plus/icons-vue'
 
@@ -308,16 +308,15 @@ const submitCategoryForm = () => {
 
 const handleDeleteCategory = (row) => {
   ElMessageBox.confirm(
-      `警告：您确定要永久删除分类「${row.categoryName}」吗？<br/><br/>
-    <span style="color: #ff2a6d; font-weight: bold;">
-      [安全限制]：删除分类属于高危物理操作，若该分类下依然绑定有发布中的文章，系统为了防止前台出现碎裂将强制拦截。
-    </span>`,
+      h('div', null, [
+        h('p', { style: 'margin: 0 0 10px 0;' }, `警告：您确定要永久删除分类「${row.categoryName}」吗？`),
+        h('p', { style: 'margin: 0; color: #ff2a6d; font-weight: bold;' }, '[安全限制]：删除分类属于高危物理操作，若该分类下依然绑定有发布中的文章，系统为了防止前台出现碎裂将强制拦截。')
+      ]),
       '高危删除确认',
       {
         confirmButtonText: '确定物理删除',
         cancelButtonText: '取消',
-        type: 'warning',
-        dangerouslyUseHTMLString: true
+        type: 'warning'
       }
   ).then(async () => {
     try {

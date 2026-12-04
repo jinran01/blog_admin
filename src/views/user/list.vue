@@ -99,7 +99,8 @@
                 v-model="row.status"
                 :active-value="1"
                 :inactive-value="0"
-                @change="handleStatusChange(row)"
+                :loading="statusLoadingId === row.id"
+                :before-change="() => handleStatusChange(row)"
             />
           </template>
         </el-table-column>
@@ -300,6 +301,7 @@ const resetFormRef = ref(null)
 
 // 基础状态控制
 const loading = ref(false)
+const statusLoadingId = ref(null)
 const submitLoading = ref(false)
 const userList = ref([])
 const sysRoles = ref([])
@@ -385,7 +387,10 @@ const fetchUserList = async () => {
   loading.value = true
   try {
     const res = await getUserPageAPI(queryParams)
-    userList.value = res.records || []
+    userList.value = (res.records || []).map((item) => ({
+      ...item,
+      status: Number(item.status) === 1 || item.status === true ? 1 : 0
+    }))
     total.value = res.total || 0
   } catch (error) {
     console.error('加载用户分页列表失败:', error)
@@ -435,12 +440,17 @@ const handleCurrentChange = (val) => {
 // ================== 🎯 状态快速切换接口 ==================
 
 const handleStatusChange = async (row) => {
+  const nextStatus = row.status === 1 ? 0 : 1
+  statusLoadingId.value = row.id
   try {
-    await changeUserStatusAPI(row.id, row.status)
-    ElMessage.success(`用户「${row.nickname}」已成功${row.status === 1 ? '开启' : '封禁/禁用'}`)
+    await changeUserStatusAPI(row.id, nextStatus)
+    ElMessage.success(`用户「${row.nickname}」已成功${nextStatus === 1 ? '开启' : '封禁/禁用'}`)
+    return true
   } catch (error) {
-    row.status = row.status === 1 ? 0 : 1
     console.error(error)
+    return false
+  } finally {
+    statusLoadingId.value = null
   }
 }
 

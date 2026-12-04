@@ -238,7 +238,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, nextTick } from 'vue'
+import { ref, reactive, onMounted, nextTick, h } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, Plus, Edit, Delete, Sort } from '@element-plus/icons-vue'
 
@@ -415,16 +415,15 @@ const submitMenuForm = () => {
 
 const handleDeleteMenu = (row) => {
   ElMessageBox.confirm(
-      `警告：确定要永久删除菜单「${row.title}」吗？<br/><br/>
-    <span style="color: #ff2a6d; font-weight: bold;">
-      [高危级联动作]：如果该菜单包含下级子项，该删除操作将会一并递归清理其其下的所有子菜单和后代路由，请务必核对谨慎操作！
-    </span>`,
+      h('div', null, [
+        h('p', { style: 'margin: 0 0 10px 0;' }, `警告：确定要永久删除菜单「${row.title}」吗？`),
+        h('p', { style: 'margin: 0; color: #ff2a6d; font-weight: bold;' }, '[高危级联动作]：如果该菜单包含下级子项，该删除操作将会一并递归清理其下的所有子菜单和后代路由，请务必核对谨慎操作！')
+      ]),
       '权限配置安全警告',
       {
         confirmButtonText: '确定递归级联删除',
         cancelButtonText: '取消',
-        type: 'warning',
-        dangerouslyUseHTMLString: true
+        type: 'warning'
       }
   ).then(async () => {
     try {

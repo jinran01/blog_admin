@@ -210,7 +210,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, nextTick } from 'vue'
+import { ref, reactive, onMounted, nextTick, h } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, Plus, Edit, Delete, Sort } from '@element-plus/icons-vue'
 
@@ -380,16 +380,15 @@ const submitPermissionForm = () => {
 
 const handleDeletePermission = (row) => {
   ElMessageBox.confirm(
-      `警告：确定要物理级联删除权限节点「${row.name}」吗？<br/><br/>
-    <span style="color: #ff2a6d; font-weight: bold;">
-      [高危级联影响]：由于全新自关联机制启用，该删除操作将会强制深度递归清理其名下的所有子权限、按钮级权限，请务必核实无误后再进行操作！
-    </span>`,
+      h('div', null, [
+        h('p', { style: 'margin: 0 0 10px 0;' }, `警告：确定要物理级联删除权限节点「${row.name}」吗？`),
+        h('p', { style: 'margin: 0; color: #ff2a6d; font-weight: bold;' }, '[高危级联影响]：由于自关联机制启用，该删除操作将会强制深度递归清理其名下的所有子权限、按钮级权限，请务必核实无误后再进行操作！')
+      ]),
       '权限配置中心安全警告',
       {
         confirmButtonText: '确定递归级联删除',
         cancelButtonText: '取消',
-        type: 'warning',
-        dangerouslyUseHTMLString: true
+        type: 'warning'
       }
   ).then(async () => {
     try {

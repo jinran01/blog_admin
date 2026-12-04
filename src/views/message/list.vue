@@ -162,7 +162,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, h } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, Delete, Check, Close } from '@element-plus/icons-vue'
 import { getOssHost, getAbsoluteUrl } from '@/utils/oss'
@@ -266,8 +266,9 @@ const fetchMessagePage = async () => {
       pagination.total = res?.data?.total || 0
     }
   } catch (error) {
-    console.warn('后端连通限制，转入高可用沙箱 Mock 演示机制...')
-    generateMockData()
+    console.error('获取留言分页列表失败:', error)
+    messagePageList.value = []
+    pagination.total = 0
   } finally {
     loading.value = false
   }
@@ -310,53 +311,56 @@ const handlePageChange = (val) => {
 // 单条擦除
 const handleSingleDelete = (row) => {
   ElMessageBox.confirm(
-      `警告：确定要永久粉碎极客「${row.nickname}」发射的这条留言载波吗？<br/><br/>
-    <span style="color: #ff2a6d; font-weight: bold;">
-      [高危熔断动作]：该物理擦除操作将立刻在持久层生效，并会同步爆破清空前台大厅的 Redis 缓存线槽，请核对谨慎操作！
-    </span>`,
-      '权限配置与网络安全警告',
+      h('div', null, [
+        h('p', { style: 'margin: 0 0 10px 0;' }, `警告：确定要永久删除用户「${row.nickname || '匿名用户'}」的这条留言吗？`),
+        h('p', { style: 'margin: 0; color: #ff2a6d; font-weight: bold;' }, '[高危操作]：删除后将立即生效并同步清理前台留言缓存，此操作不可撤销。')
+      ]),
+      '删除留言确认',
       {
-        confirmButtonText: '确定执行单点熔断',
+        confirmButtonText: '确定删除',
         cancelButtonText: '取消',
-        type: 'warning',
-        dangerouslyUseHTMLString: true
+        type: 'warning'
       }
   ).then(async () => {
     try {
       await delMessageListAPI({ ids: [row.id] })
-      ElMessage.success('该信号节点已成功湮灭，大厅缓存同步复位')
+      ElMessage.success('留言已删除，缓存已同步更新')
+      if (messagePageList.value.length === 1 && pagination.pageNum > 1) {
+        pagination.pageNum--
+      }
       fetchMessagePage()
     } catch (error) {
-      // 离线沙箱降级本地切片过滤
-      messagePageList.value = messagePageList.value.filter(item => item.id !== row.id)
-      ElMessage.success('🛸 离线仿真：本地缓存节点已剔除。')
+      console.error('删除留言失败:', error)
     }
   }).catch(() => {})
 }
 
 // 批量多选湮灭
 const handleBatchDelete = () => {
+  const ids = [...selectedIds.value]
+  if (ids.length === 0) return
   ElMessageBox.confirm(
-      `🚨 极度高危：正在下达批量集群熔断指令！<br/><br/>
-    确定要永久物理粉碎共计 <span style="color: #ff2a6d; font-weight: bold;">${selectedIds.value.length}</span> 个弹幕广播节点吗？该操作不可逆！`,
-      '集群物理湮灭审计警告',
+      h('div', null, [
+        h('p', { style: 'margin: 0 0 10px 0;' }, `确定要永久删除选中的 ${ids.length} 条留言吗？`),
+        h('p', { style: 'margin: 0; color: #ff2a6d; font-weight: bold;' }, '[高危操作]：批量物理删除不可逆，请仔细核对后再确认。')
+      ]),
+      '批量删除留言确认',
       {
-        confirmButtonText: '强行执行集群熔断',
+        confirmButtonText: '确定批量删除',
         cancelButtonText: '取消',
-        type: 'error',
-        dangerouslyUseHTMLString: true
+        type: 'error'
       }
   ).then(async () => {
     try {
-      await delMessageListAPI({ ids: selectedIds.value })
-      console.log(selectedIds.value)
-      ElMessage.success(`🎉 集群熔断完毕！共计 ${selectedIds.value.length} 个违规节点已成功湮灭。`)
+      await delMessageListAPI({ ids })
+      ElMessage.success(`已成功删除 ${ids.length} 条留言`)
       selectedIds.value = []
+      if (messagePageList.value.length === ids.length && pagination.pageNum > 1) {
+        pagination.pageNum--
+      }
       fetchMessagePage()
     } catch (error) {
-      messagePageList.value = messagePageList.value.filter(item => !selectedIds.value.includes(item.id))
-      ElMessage.success('🛸 离线仿真：选定集群已从本地临时清洗。')
-      selectedIds.value = []
+      console.error('批量删除留言失败:', error)
     }
   }).catch(() => {})
 }
@@ -372,15 +376,6 @@ const resolveAvatarUrl = (avatar) => getAbsoluteUrl(avatar)
 const formatTime = (timeStr) => {
   if (!timeStr) return '-'
   return timeStr.replace('T', ' ').substring(0, 19)
-}
-
-// 高可用种子数据测试舱
-const generateMockData = () => {
-  messagePageList.value = [
-    { id: '202606200000001001', nickname: 'Cyber_Explorer', avatar: 'blog/images/1781820798333_5519.png', content: '这篇文章解析得非常透彻！特别是配合 Redis 的并发锁设计，完美解决了缓存击穿问题。期待下一篇！', createTime: '2026-06-20T14:32:00' },
-    { id: '202606200000001002', nickname: 'StackOverflow_Overflow', avatar: '🛸', content: 'Nuxt 4 的目录规范重构后，前端的加载性能确实有了质的飞跃。文章写的非常有启发性！', createTime: '2026-06-20T17:15:22' }
-  ]
-  pagination.total = 2
 }
 
 // 初始化生命周期挂载

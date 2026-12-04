@@ -24,7 +24,28 @@
 
     <el-card class="table-container" shadow="never" style="margin-top: 15px">
       <div class="table-toolbar">
-        <div class="left-btn-group"></div>
+        <div class="left-btn-group">
+          <el-button
+              type="success"
+              plain
+              icon="Check"
+              :disabled="selectedIds.length === 0"
+              :loading="batchAuditing"
+              @click="handleBatchAudit(1)"
+          >
+            批量通过{{ selectedIds.length > 0 ? ` (${selectedIds.length})` : '' }}
+          </el-button>
+          <el-button
+              type="warning"
+              plain
+              icon="Close"
+              :disabled="selectedIds.length === 0"
+              :loading="batchAuditing"
+              @click="handleBatchAudit(2)"
+          >
+            批量拒绝{{ selectedIds.length > 0 ? ` (${selectedIds.length})` : '' }}
+          </el-button>
+        </div>
         <div class="right-btn-group">
           <el-tooltip content="刷新列表" placement="top">
             <el-button icon="Refresh" circle :loading="loading" @click="getList" />
@@ -32,7 +53,8 @@
         </div>
       </div>
 
-      <el-table :data="commentList" v-loading="loading" border stripe>
+      <el-table :data="commentList" v-loading="loading" border stripe @selection-change="handleSelectionChange">
+        <el-table-column type="selection" width="50" align="center" />
 <!--        <el-table-column label="ID" prop="id" width="80" align="center" />-->
         <el-table-column label="序号" type="index" width="70" align="center" />
         <el-table-column label="文章ID" prop="articleId" width="90" align="center" />
@@ -154,6 +176,8 @@ const statusMap = {
 
 const loading = ref(false)
 const auditingId = ref(null)
+const batchAuditing = ref(false)
+const selectedIds = ref([])
 const commentList = ref([])
 const total = ref(0)
 const ossHost = ref('')
@@ -195,12 +219,16 @@ const resetQuery = () => {
   handleQuery()
 }
 
-// 2. 核心：快速审核（通过/拒绝）
+const handleSelectionChange = (selection) => {
+  selectedIds.value = selection.map((item) => item.id)
+}
+
+// 2. 核心：单条快速审核（通过/拒绝）
 const handleAudit = async (id, targetStatus) => {
   if (auditingId.value === id) return
   auditingId.value = id
   try {
-    await auditCommentAPI({ id: id, status: targetStatus })
+    await auditCommentAPI({ ids: [id], status: targetStatus })
     ElMessage.success('审批状态已变更')
     await getList()
   } catch (err) {
@@ -208,6 +236,34 @@ const handleAudit = async (id, targetStatus) => {
   } finally {
     auditingId.value = null
   }
+}
+
+// 2.1 批量审核评论（1: 通过 / 2: 拒绝）
+const handleBatchAudit = (targetStatus) => {
+  if (selectedIds.value.length === 0) return
+  const ids = [...selectedIds.value]
+  const actionText = targetStatus === 1 ? '通过' : '拒绝'
+  ElMessageBox.confirm(
+      `确定要将选中的 ${ids.length} 条评论批量设为「${actionText}」吗？`,
+      '批量审核确认',
+      {
+        confirmButtonText: `确定${actionText}`,
+        cancelButtonText: '取消',
+        type: targetStatus === 1 ? 'success' : 'warning'
+      }
+  ).then(async () => {
+    batchAuditing.value = true
+    try {
+      await auditCommentAPI({ ids, status: targetStatus })
+      ElMessage.success(`已批量${actionText} ${ids.length} 条评论`)
+      selectedIds.value = []
+      await getList()
+    } catch (err) {
+      ElMessage.error(`批量${actionText}失败`)
+    } finally {
+      batchAuditing.value = false
+    }
+  }).catch(() => {})
 }
 
 // 3. 物理删除评论

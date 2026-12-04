@@ -70,3 +70,39 @@ export function deleteArticleAPI(id) {
         method: 'delete',
     })
 }
+
+/**
+ * 批量删除文章
+ * @param {Array<Number>} ids 文章 ID 数组
+ */
+export function batchDeleteArticlesAPI(ids) {
+    return request({
+        url: '/article/delete/batch',
+        method: 'delete',
+        data: ids
+    })
+}
+
+/**
+ * 快捷切换文章发布/草稿状态
+ * @param {Number} id 文章ID
+ * @param {Number} status 0:草稿 / 1:发布
+ */
+export function updateArticleStatusAPI(id, status) {
+    return request({
+        url: `/article/${id}/status/${status}`,
+        method: 'put'
+    })
+}
+
+/**
+ * 快捷切换文章置顶状态
+ * @param {Number} id 文章ID
+ * @param {Number} isTop 0:取消置顶 / 1:置顶
+ */
+export function updateArticleTopAPI(id, isTop) {
+    return request({
+        url: `/article/${id}/top/${isTop}`,
+        method: 'put'
+    })
+}

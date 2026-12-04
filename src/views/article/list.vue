@@ -50,6 +50,16 @@
           >
             撰写新文章
           </el-button>
+          <el-button
+              type="danger"
+              plain
+              :icon="Delete"
+              :disabled="selectedIds.length === 0"
+              :loading="batchDeleting"
+              @click="handleBatchDelete"
+          >
+            批量删除{{ selectedIds.length > 0 ? ` (${selectedIds.length})` : '' }}
+          </el-button>
         </div>
         <div class="right-btn-group">
           <el-button :icon="Refresh" circle @click="fetchArticleList" />
@@ -63,7 +73,9 @@
           style="width: 100%"
           border
           stripe
+          @selection-change="handleSelectionChange"
       >
+        <el-table-column type="selection" width="50" align="center" />
         <el-table-column label="序号" type="index" width="70" align="center" />
         <el-table-column label="文章ID" prop="id" width="80" align="center" />
 <!--        <el-table-column label="序号" type="index" width="70" align="center" />-->
@@ -102,11 +114,30 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="发布状态" prop="status" width="100" align="center">
+        <el-table-column label="置顶" prop="isTop" width="90" align="center">
           <template #default="{ row }">
-            <el-tag :type="row.status === 1 ? 'success' : 'warning'">
-              {{ row.status === 1 ? '已发布' : '草稿' }}
-            </el-tag>
+            <el-switch
+                v-model="row.isTop"
+                :active-value="1"
+                :inactive-value="0"
+                :loading="topLoadingId === row.id"
+                @change="(val) => handleTopChange(row, val)"
+            />
+          </template>
+        </el-table-column>
+
+        <el-table-column label="发布状态" prop="status" width="120" align="center">
+          <template #default="{ row }">
+            <el-switch
+                v-model="row.status"
+                :active-value="1"
+                :inactive-value="0"
+                inline-prompt
+                active-text="发布"
+                inactive-text="草稿"
+                :loading="statusLoadingId === row.id"
+                @change="(val) => handleStatusChange(row, val)"
+            />
           </template>
         </el-table-column>
 
@@ -200,7 +231,14 @@ import { MdPreview } from 'md-editor-v3'
 import 'md-editor-v3/lib/preview.css'
 
 // 导入后端接口
-import { getArticleListAPI, getCategoryListAPI, deleteArticleAPI } from '@/api/article'
+import {
+  getArticleListAPI,
+  getCategoryListAPI,
+  deleteArticleAPI,
+  batchDeleteArticlesAPI,
+  updateArticleStatusAPI,
+  updateArticleTopAPI
+} from '@/api/article'
 import { useDevice } from '@/composables/useDevice'
 import { useAppStore } from '@/store/app'
 import { getOssHost, getAbsoluteUrl, transformContentToAbsolute } from '@/utils/oss'
@@ -213,6 +251,10 @@ const queryFormRef = ref(null)
 // 响应式状态控制
 const loading = ref(false)
 const drawerLoading = ref(false)
+const batchDeleting = ref(false)
+const statusLoadingId = ref(null)
+const topLoadingId = ref(null)
+const selectedIds = ref([])
 const articleList = ref([])
 const total = ref(0)
 const categoryList = ref([])
@@ -296,6 +338,69 @@ const handleEditFromPreview = () => {
   if (!activeArticle.value?.id) return
   drawerVisible.value = false
   handleEditArticle(activeArticle.value)
+}
+
+// 表格勾选变化
+const handleSelectionChange = (selection) => {
+  selectedIds.value = selection.map((item) => item.id)
+}
+
+// 批量删除文章
+const handleBatchDelete = () => {
+  if (selectedIds.value.length === 0) return
+  const ids = [...selectedIds.value]
+  ElMessageBox.confirm(
+      `确定要永久删除选中的 ${ids.length} 篇文章吗？该操作不可撤销。`,
+      '批量删除确认',
+      {
+        confirmButtonText: '确定删除',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+  ).then(async () => {
+    batchDeleting.value = true
+    try {
+      await batchDeleteArticlesAPI(ids)
+      ElMessage.success(`已成功删除 ${ids.length} 篇文章`)
+      selectedIds.value = []
+      if (articleList.value.length === ids.length && queryParams.pageNum > 1) {
+        queryParams.pageNum--
+      }
+      await fetchArticleList()
+    } catch (e) {
+      console.error('批量删除文章失败:', e)
+    } finally {
+      batchDeleting.value = false
+    }
+  }).catch(() => {})
+}
+
+// 快捷切换发布/草稿状态
+const handleStatusChange = async (row, newStatus) => {
+  statusLoadingId.value = row.id
+  try {
+    await updateArticleStatusAPI(row.id, newStatus)
+    ElMessage.success(newStatus === 1 ? `文章《${row.title}》已发布` : `文章《${row.title}》已转为草稿`)
+  } catch (e) {
+    row.status = newStatus === 1 ? 0 : 1
+    console.error('切换文章状态失败:', e)
+  } finally {
+    statusLoadingId.value = null
+  }
+}
+
+// 快捷切换置顶状态
+const handleTopChange = async (row, newTop) => {
+  topLoadingId.value = row.id
+  try {
+    await updateArticleTopAPI(row.id, newTop)
+    ElMessage.success(newTop === 1 ? `文章《${row.title}》已置顶` : `文章《${row.title}》已取消置顶`)
+  } catch (e) {
+    row.isTop = newTop === 1 ? 0 : 1
+    console.error('切换文章置顶失败:', e)
+  } finally {
+    topLoadingId.value = null
+  }
 }
 
 // 删除文章

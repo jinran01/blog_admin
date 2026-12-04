@@ -33,6 +33,26 @@
       <div class="table-toolbar">
         <div class="left-btn-group">
           <el-button
+              type="success"
+              plain
+              :icon="Check"
+              :disabled="selectedIds.length === 0"
+              :loading="batchAuditing"
+              @click="handleBatchStatus(0)"
+          >
+            批量通过{{ selectedIds.length > 0 ? ` (${selectedIds.length})` : '' }}
+          </el-button>
+          <el-button
+              type="warning"
+              plain
+              :icon="Close"
+              :disabled="selectedIds.length === 0"
+              :loading="batchAuditing"
+              @click="handleBatchStatus(1)"
+          >
+            批量隐藏{{ selectedIds.length > 0 ? ` (${selectedIds.length})` : '' }}
+          </el-button>
+          <el-button
               type="danger"
               :icon="Delete"
               class="publish-btn"
@@ -84,9 +104,11 @@
             <span class="component-text font-sans select-all">{{ row.content }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="状态" prop="status" min-width="50" :show-overflow-tooltip="true">
+        <el-table-column label="状态" prop="status" width="100" align="center">
           <template #default="{ row }">
-            <el-tag :type="row.status===0?'success':'danger'" >{{ row.status===0?'通过':'待审核' }}</el-tag>
+            <el-tag :type="row.status === 0 ? 'success' : 'warning'">
+              {{ row.status === 0 ? '已通过' : '已隐藏' }}
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column label="发布时间" prop="createTime" width="180" align="center">
@@ -95,13 +117,30 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" width="130" align="center" :fixed="isMobile ? false : 'right'">
+        <el-table-column label="操作" width="160" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="{ row }">
+            <el-button
+                v-if="row.status !== 0"
+                type="success"
+                link
+                :icon="Check"
+                :loading="auditingId === row.id"
+                @click="handleChangeStatus(row, 0)"
+            >
+              通过
+            </el-button>
+            <el-button
+                v-else
+                type="warning"
+                link
+                :icon="Close"
+                :loading="auditingId === row.id"
+                @click="handleChangeStatus(row, 1)"
+            >
+              隐藏
+            </el-button>
             <el-button type="danger" link :icon="Delete" @click="handleSingleDelete(row)">
               删除
-            </el-button>
-            <el-button v-if="row.status===1" type="primary" link :icon="Check" @click="handleChangeStatus(row)">
-              审核
             </el-button>
           </template>
         </el-table-column>
@@ -125,7 +164,7 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Search, Refresh, Delete, Check } from '@element-plus/icons-vue'
+import { Search, Refresh, Delete, Check, Close } from '@element-plus/icons-vue'
 import { getOssHost, getAbsoluteUrl } from '@/utils/oss'
 
 // 🎯 导入你项目中统一封装的留言板管理后台前端接口契约
@@ -141,6 +180,8 @@ const queryFormRef = ref(null)
 
 // 响应式核心状态 (全面对齐 list.vue)
 const loading = ref(false)
+const auditingId = ref(null)
+const batchAuditing = ref(false)
 const messagePageList = ref([])
 const selectedIds = ref([])
 
@@ -160,16 +201,47 @@ const pagination = reactive({
   total: 0
 })
 
-const handleChangeStatus = async (row) => {
-  const res = await changeStatus(row).then(res=> {
-    ElMessage.success("操作成功！")
-    fetchMessagePage()
-  })
-  // if (res.data.code === 200){
-  //   ElMessage.success("操作成功！")
-  // }else {
-  //   ElMessage.error("操作失败！")
-  // }
+// 单条审核：0 显示(通过) / 1 隐藏(拒绝)
+const handleChangeStatus = async (row, targetStatus) => {
+  if (auditingId.value === row.id) return
+  auditingId.value = row.id
+  try {
+    await changeStatus({ ids: [row.id], status: targetStatus })
+    ElMessage.success(targetStatus === 0 ? '留言已通过并显示' : '留言已隐藏')
+    await fetchMessagePage()
+  } catch (error) {
+    console.error('变更留言状态失败:', error)
+  } finally {
+    auditingId.value = null
+  }
+}
+
+// 批量审核：0 显示(通过) / 1 隐藏(拒绝)
+const handleBatchStatus = (targetStatus) => {
+  if (selectedIds.value.length === 0) return
+  const ids = [...selectedIds.value]
+  const actionText = targetStatus === 0 ? '通过并显示' : '隐藏'
+  ElMessageBox.confirm(
+      `确定要将选中的 ${ids.length} 条留言批量设为「${actionText}」吗？`,
+      '批量审核确认',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: targetStatus === 0 ? 'success' : 'warning'
+      }
+  ).then(async () => {
+    batchAuditing.value = true
+    try {
+      await changeStatus({ ids, status: targetStatus })
+      ElMessage.success(`已批量${actionText} ${ids.length} 条留言`)
+      selectedIds.value = []
+      await fetchMessagePage()
+    } catch (error) {
+      console.error('批量审核留言失败:', error)
+    } finally {
+      batchAuditing.value = false
+    }
+  }).catch(() => {})
 }
 
 // ================== 🎯 核心数据检索解算 ==================

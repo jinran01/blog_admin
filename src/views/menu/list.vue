@@ -68,11 +68,10 @@
 
         <el-table-column label="图标" prop="icon" width="80" align="center">
           <template #default="{ row }">
-            <el-icon v-if="row.icon" class="menu-table-icon">
-              <!-- 动态加载注册的 Element Plus 图标组件 -->
-              <component :is="row.icon" />
+            <el-icon v-if="getIconComponent(row.icon)" class="menu-table-icon">
+              <component :is="getIconComponent(row.icon)" />
             </el-icon>
-            <span v-else class="text-placeholder">-</span>
+            <span v-else class="text-placeholder">{{ row.icon || '-' }}</span>
           </template>
         </el-table-column>
 
@@ -367,12 +366,24 @@ const menuRules = reactive({
 
 // ================== 🎯 核心数据检索逻辑 ==================
 
+// 检查菜单树中是否包含白名单外的冷门图标，若有则自动按需加载全量图标
+const hasNonCommonIcon = (list = []) => {
+  for (const item of list) {
+    if (item?.icon && !iconMap.value[item.icon]) return true
+    if (item?.children?.length && hasNonCommonIcon(item.children)) return true
+  }
+  return false
+}
+
 // 获取全量嵌套菜单路由树
 const fetchMenuTree = async () => {
   loading.value = true
   try {
     const res = await getMenuTreeListAPI(queryParams)
     menuTreeList.value = res || []
+    if (hasNonCommonIcon(menuTreeList.value)) {
+      ensureAllIconsLoaded()
+    }
   } catch (error) {
     console.error('加载系统菜单树失败:', error)
   } finally {

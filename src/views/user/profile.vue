@@ -73,7 +73,7 @@
                   label-position="top"
                   class="settings-form"
               >
-                <el-form-item label="登录账号 (Username)" prop="username">
+                <el-form-item label="登录账号" prop="username">
                   <!-- 登录名作为唯一主体标示，禁止修改 -->
                   <el-input v-model="userForm.username" disabled class="disabled-field-input" />
                   <p class="form-item-hint">系统登录凭证，具有全局唯一性，不允许自主变更。</p>
@@ -92,8 +92,18 @@
                   </el-col>
                 </el-row>
 
-                <el-form-item label="密保邮箱" prop="email">
-                  <el-input v-model="userForm.email" placeholder="请输入您的电子邮箱" />
+                <el-form-item label="密保邮箱">
+                  <div class="email-display-row">
+                    <el-input
+                        :model-value="userForm.email || '未绑定密保邮箱'"
+                        disabled
+                        class="disabled-field-input"
+                    />
+                    <el-button type="primary" plain @click="openEmailDialog">
+                      {{ userForm.email ? '更换邮箱' : '绑定邮箱' }}
+                    </el-button>
+                  </div>
+                  <p class="form-item-hint">为保障账户安全，绑定或更换密保邮箱需通过新邮箱 6 位验证码校验。</p>
                 </el-form-item>
 
                 <el-form-item class="form-submit-item">
@@ -161,19 +171,84 @@
         </el-card>
       </el-col>
     </el-row>
+
+    <!-- 绑定 / 更换密保邮箱弹窗 -->
+    <el-dialog
+        v-model="emailDialogVisible"
+        :title="userForm.email ? '更换密保邮箱' : '绑定密保邮箱'"
+        width="440px"
+        destroy-on-close
+        append-to-body
+    >
+      <el-form
+          ref="emailFormRef"
+          :model="emailForm"
+          :rules="emailRules"
+          label-position="top"
+          @submit.prevent="handleSubmitEmail"
+      >
+        <el-form-item v-if="userForm.email" label="当前已绑邮箱">
+          <el-input :model-value="userForm.email" disabled />
+        </el-form-item>
+
+        <el-form-item label="新邮箱地址" prop="email" required>
+          <el-input
+              v-model="emailForm.email"
+              placeholder="请输入要绑定的新电子邮箱"
+              clearable
+          />
+        </el-form-item>
+
+        <el-form-item label="邮箱验证码" prop="code" required>
+          <div class="code-input-row">
+            <el-input
+                v-model="emailForm.code"
+                placeholder="请输入 6 位数字验证码"
+                maxlength="6"
+                clearable
+                @keyup.enter="handleSubmitEmail"
+            />
+            <el-button
+                type="primary"
+                plain
+                :loading="sendingCode"
+                :disabled="codeCountdown > 0"
+                class="send-code-btn"
+                @click="handleSendEmailCode"
+            >
+              {{ codeCountdown > 0 ? `${codeCountdown}s 后重发` : '获取验证码' }}
+            </el-button>
+          </div>
+          <p class="form-item-hint">验证码 5 分钟内有效，请前往新邮箱查收（如未收到请检查垃圾邮件箱）。</p>
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="emailDialogVisible = false">取 消</el-button>
+        <el-button type="primary" :loading="emailSubmitting" @click="handleSubmitEmail">
+          {{ userForm.email ? '确认更换' : '确认绑定' }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { resetDynamicRoutes } from '@/router'
 import { useUserStore } from '@/store/user'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Upload, Lock } from '@element-plus/icons-vue'
+import { Upload } from '@element-plus/icons-vue'
 
 // 🎯 导入接口契约
-import { getUserProfileAPI, updateProfileAPI, updatePasswordAPI } from '@/api/user'
+import {
+  getUserProfileAPI,
+  updateProfileAPI,
+  updatePasswordAPI,
+  sendEmailCodeAPI,
+  updateProfileEmailAPI
+} from '@/api/user'
 import { getOssHost, getAbsoluteUrl, uploadToOSS } from '@/utils/oss'
 
 const router = useRouter()
@@ -181,6 +256,7 @@ const userStore = useUserStore()
 
 const basicFormRef = ref(null)
 const passwordFormRef = ref(null)
+const emailFormRef = ref(null)
 
 // 响应式状态控制
 const pageLoading = ref(false)
@@ -188,6 +264,18 @@ const avatarUploading = ref(false)
 const submitLoading = ref(false)
 const activeTab = ref('basic')
 const ossHost = ref('')
+
+// 绑定/换绑邮箱弹窗状态
+const emailDialogVisible = ref(false)
+const sendingCode = ref(false)
+const emailSubmitting = ref(false)
+const codeCountdown = ref(0)
+let countdownTimer = null
+
+const emailForm = reactive({
+  email: '',
+  code: ''
+})
 
 const defaultAvatar = 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'
 
@@ -219,9 +307,28 @@ const basicRules = reactive({
   ],
   phone: [
     { pattern: /^1[3-9]\d{9}$/, message: '请输入合法的11位手机号码', trigger: 'blur' }
-  ],
+  ]
+})
+
+const validateNewEmail = (rule, value, callback) => {
+  const trimmed = (value || '').trim()
+  if (!trimmed) {
+    callback(new Error('请输入新的电子邮箱地址'))
+  } else if (userForm.email && trimmed.toLowerCase() === userForm.email.trim().toLowerCase()) {
+    callback(new Error('新邮箱不能与当前已绑定的邮箱相同'))
+  } else {
+    callback()
+  }
+}
+
+const emailRules = reactive({
   email: [
+    { required: true, validator: validateNewEmail, trigger: 'blur' },
     { type: 'email', message: '请输入合法的电子邮箱地址', trigger: 'blur' }
+  ],
+  code: [
+    { required: true, message: '请输入 6 位数字验证码', trigger: 'blur' },
+    { pattern: /^\d{6}$/, message: '验证码必须为 6 位数字', trigger: 'blur' }
   ]
 })
 
@@ -270,7 +377,6 @@ const handleAvatarChange = async (uploadFile) => {
       id: userForm.id,
       nickname: userForm.nickname,
       phone: userForm.phone,
-      email: userForm.email,
       avatar: userForm.avatar
     })
 
@@ -282,6 +388,71 @@ const handleAvatarChange = async (uploadFile) => {
   } finally {
     avatarUploading.value = false
   }
+}
+
+// ================== 🎯 密保邮箱验证码换绑 ==================
+
+const startCodeCountdown = (seconds = 60) => {
+  if (countdownTimer) clearInterval(countdownTimer)
+  codeCountdown.value = seconds
+  countdownTimer = setInterval(() => {
+    if (codeCountdown.value <= 1) {
+      clearInterval(countdownTimer)
+      countdownTimer = null
+      codeCountdown.value = 0
+    } else {
+      codeCountdown.value--
+    }
+  }, 1000)
+}
+
+const openEmailDialog = () => {
+  emailForm.email = ''
+  emailForm.code = ''
+  emailDialogVisible.value = true
+}
+
+const handleSendEmailCode = async () => {
+  if (!emailFormRef.value || sendingCode.value || codeCountdown.value > 0) return
+  try {
+    await emailFormRef.value.validateField('email')
+  } catch {
+    return
+  }
+
+  sendingCode.value = true
+  try {
+    await sendEmailCodeAPI(emailForm.email.trim())
+    ElMessage.success('验证码已发送至新邮箱，请注意查收')
+    startCodeCountdown(60)
+  } catch (error) {
+    console.error('发送邮箱验证码失败:', error)
+  } finally {
+    sendingCode.value = false
+  }
+}
+
+const handleSubmitEmail = () => {
+  if (!emailFormRef.value || emailSubmitting.value) return
+  emailFormRef.value.validate(async (valid) => {
+    if (!valid) return
+    emailSubmitting.value = true
+    try {
+      const targetEmail = emailForm.email.trim()
+      await updateProfileEmailAPI({
+        email: targetEmail,
+        code: emailForm.code.trim()
+      })
+      userForm.email = targetEmail
+      syncLocalUserInfo()
+      ElMessage.success('密保邮箱更新成功')
+      emailDialogVisible.value = false
+    } catch (error) {
+      console.error('验证并更新邮箱失败:', error)
+    } finally {
+      emailSubmitting.value = false
+    }
+  })
 }
 
 // ================== 🎯 核心表单提交 ==================
@@ -297,7 +468,6 @@ const handleSaveProfile = () => {
           id: userForm.id,
           nickname: userForm.nickname.trim(),
           phone: userForm.phone,
-          email: userForm.email,
           avatar: userForm.avatar
         })
         ElMessage.success('基本资料修改成功')
@@ -386,6 +556,13 @@ onMounted(async () => {
     console.error('加载OSS上传域失败:', e)
   }
   await fetchUserProfile()
+})
+
+onUnmounted(() => {
+  if (countdownTimer) {
+    clearInterval(countdownTimer)
+    countdownTimer = null
+  }
 })
 </script>
 
@@ -559,6 +736,25 @@ onMounted(async () => {
   cursor: not-allowed;
 }
 
+.email-display-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.code-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.send-code-btn {
+  flex-shrink: 0;
+  min-width: 112px;
+}
+
 .form-item-hint {
   font-size: 12px;
   color: var(--el-text-color-placeholder);
@@ -573,7 +769,7 @@ onMounted(async () => {
 .save-profile-btn {
   border-radius: 8px;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.15);
+  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.15);
   height: 40px;
   padding: 0 24px;
 }

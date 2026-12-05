@@ -93,7 +93,7 @@
               </el-progress>
             </div>
             <div class="metric-details">
-              <h4>物理内存 (RAM)</h4>
+              <h4>物理内存</h4>
               <div class="detail-item">
                 <span class="item-label">已用空间</span>
                 <span class="item-value monospace">{{ serverMetrics.ramUsed.toFixed(2) }} GB</span>
@@ -133,7 +133,7 @@
               </el-progress>
             </div>
             <div class="metric-details">
-              <h4>JVM 堆内存 (Heap)</h4>
+              <h4>JVM 堆内存</h4>
               <div class="detail-item">
                 <span class="item-label">JVM 已分配</span>
                 <span class="item-value monospace">{{ serverMetrics.jvmUsed }} MB</span>
@@ -160,7 +160,7 @@
           <template #header>
             <div class="card-header">
               <span class="header-tag"></span>
-              <span class="header-text">服务器运行期负荷变化曲线 (Real-time Trends)</span>
+              <span class="header-text">服务器运行期负荷变化曲线</span>
             </div>
           </template>
           <div id="net-chart" class="chart-box"></div>
@@ -173,7 +173,7 @@
           <template #header>
             <div class="card-header">
               <span class="header-tag warning"></span>
-              <span class="header-text">JVM 运行期核心审计 (Java Runtime)</span>
+              <span class="header-text">JVM 运行期核心审计</span>
             </div>
           </template>
           <div class="jvm-audit-items">
@@ -186,7 +186,7 @@
               <span class="audit-value monospace">{{ serverMetrics.loadedClasses }} 个</span>
             </div>
             <div class="audit-item">
-              <span class="audit-label">非堆内存占用 (Metaspace)</span>
+              <span class="audit-label">非堆内存占用（元空间）</span>
               <span class="audit-value monospace">{{ serverMetrics.nonHeapUsed }} MB</span>
             </div>
             <div class="audit-item">
@@ -210,7 +210,7 @@
           <template #header>
             <div class="card-header">
               <span class="header-tag primary"></span>
-              <span class="header-text">服务器物理磁盘挂载 (Mounted Disks)</span>
+              <span class="header-text">服务器物理磁盘挂载</span>
             </div>
           </template>
           <div class="disk-progress-list">
@@ -220,7 +220,7 @@
                 <span class="disk-path monospace">系统盘 [ {{ serverMetrics.diskSystemPath || '/' }} ]</span>
                 <span class="disk-desc">{{ serverMetrics.diskSystemFree || 120 }} GB / {{ serverMetrics.diskSystemTotal || 250 }} GB 可用</span>
               </div>
-              <el-progress :percentage="serverMetrics.diskSystemUsage || 52" :stroke-width="12" color="#2f54eb" />
+              <el-progress :percentage="serverMetrics.diskSystemUsage || 52" :stroke-width="12" color="#b45309" />
             </div>
             <!-- 数据盘 -->
             <div class="disk-item">
@@ -240,7 +240,7 @@
           <template #header>
             <div class="card-header">
               <span class="header-tag success"></span>
-              <span class="header-text">服务器环境配置 (Server Environment)</span>
+              <span class="header-text">服务器环境配置</span>
             </div>
           </template>
           <el-descriptions :column="isMobile ? 1 : 2" border size="small">
@@ -345,12 +345,12 @@ const jvmPercentage = computed(() => {
 // 计算属性：根据连接状态及服务器负荷评测系统状态
 const systemStatusText = computed(() => {
   if (isOffline.value) {
-    return '连接中断 (OFFLINE)'
+    return '连接中断'
   }
   if (serverMetrics.cpuUsage > 85 || ramPercentage.value > 90) {
-    return '负荷警戒 (HIGH LOAD)'
+    return '负荷警戒'
   }
-  return '运行健康 (SYSTEM HEALTHY)'
+  return '运行健康'
 })
 
 const systemStatusClass = computed(() => {
@@ -437,19 +437,19 @@ const applyNetChartTheme = () => {
   const isDark = appStore.isDark
   netChartInstance.setOption({
     tooltip: {
-      backgroundColor: isDark ? '#141414' : '#fff',
-      borderColor: isDark ? '#303030' : '#e8e8e8',
-      textStyle: { color: isDark ? '#fff' : '#666' }
+      backgroundColor: isDark ? '#1d1b18' : '#fff',
+      borderColor: isDark ? '#36322c' : '#e2dbd0',
+      textStyle: { color: isDark ? '#f4f1ea' : '#44403c' }
     },
     legend: {
-      textStyle: { color: isDark ? '#99a9bf' : '#666' }
+      textStyle: { color: isDark ? '#d6d0c6' : '#78716c' }
     },
     xAxis: {
-      axisLabel: { color: isDark ? '#8c8c8c' : '#666' }
+      axisLabel: { color: isDark ? '#9c958b' : '#78716c' }
     },
     yAxis: {
-      axisLabel: { color: isDark ? '#8c8c8c' : '#666' },
-      splitLine: { lineStyle: { color: isDark ? '#262626' : '#f0f0f0' } }
+      axisLabel: { color: isDark ? '#9c958b' : '#78716c' },
+      splitLine: { lineStyle: { color: isDark ? '#2d2a25' : '#f0ebe2' } }
     }
   })
 }
@@ -470,27 +470,27 @@ const initNetChart = () => {
   netChartInstance.setOption({
     tooltip: {
       trigger: 'axis',
-      backgroundColor: isDark ? '#141414' : '#fff',
-      borderColor: isDark ? '#303030' : '#e8e8e8',
-      textStyle: { color: isDark ? '#fff' : '#666' }
+      backgroundColor: isDark ? '#1d1b18' : '#fff',
+      borderColor: isDark ? '#36322c' : '#e2dbd0',
+      textStyle: { color: isDark ? '#f4f1ea' : '#44403c' }
     },
     legend: {
       data: ['CPU 使用率 (%)', 'JVM 堆内存占比 (%)'],
-      textStyle: { color: isDark ? '#99a9bf' : '#666' }
+      textStyle: { color: isDark ? '#d6d0c6' : '#78716c' }
     },
     grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
     xAxis: {
       type: 'category',
       boundaryGap: false,
       data: timelineX.value,
-      axisLabel: { color: isDark ? '#8c8c8c' : '#666' }
+      axisLabel: { color: isDark ? '#9c958b' : '#78716c' }
     },
     yAxis: {
       type: 'value',
       min: 0,
       max: 100,
-      axisLabel: { color: isDark ? '#8c8c8c' : '#666' },
-      splitLine: { lineStyle: { color: isDark ? '#262626' : '#f0f0f0' } }
+      axisLabel: { color: isDark ? '#9c958b' : '#78716c' },
+      splitLine: { lineStyle: { color: isDark ? '#2d2a25' : '#f0ebe2' } }
     },
     series: [
       {
@@ -498,11 +498,11 @@ const initNetChart = () => {
         type: 'line',
         smooth: true,
         data: cpuSeriesY.value,
-        itemStyle: { color: '#1890ff' },
+        itemStyle: { color: '#b45309' },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(24, 144, 255, 0.3)' },
-            { offset: 1, color: 'rgba(24, 144, 255, 0)' }
+            { offset: 0, color: 'rgba(180, 83, 9, 0.28)' },
+            { offset: 1, color: 'rgba(180, 83, 9, 0)' }
           ])
         }
       },
@@ -511,11 +511,11 @@ const initNetChart = () => {
         type: 'line',
         smooth: true,
         data: jvmSeriesY.value,
-        itemStyle: { color: '#fa8c16' },
+        itemStyle: { color: '#3f8252' },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(250, 140, 22, 0.3)' },
-            { offset: 1, color: 'rgba(250, 140, 22, 0)' }
+            { offset: 0, color: 'rgba(63, 130, 82, 0.25)' },
+            { offset: 1, color: 'rgba(63, 130, 82, 0)' }
           ])
         }
       }

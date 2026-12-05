@@ -451,21 +451,21 @@ onMounted(() => {
 .payload-title {
   margin: 0;
   font-size: 14px;
-  color: #606266;
-  border-left: 3px solid #409eff;
+  color: var(--el-text-color-regular);
+  border-left: 3px solid var(--el-color-primary);
   padding-left: 8px;
 }
 
 .payload-title.text-danger {
-  border-left-color: #f56c6c;
+  border-left-color: var(--el-color-danger);
 }
 
 .code-block {
   margin: 0;
   padding: 12px;
-  background-color: #f5f7fa;
-  border: 1px solid #e4e7ed;
-  border-radius: 4px;
+  background-color: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color);
+  border-radius: 8px;
   font-family: monospace;
   font-size: 12px;
   line-height: 1.5;
@@ -473,13 +473,13 @@ onMounted(() => {
   word-wrap: break-word;
   max-height: 250px;
   overflow-y: auto;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .error-block {
-  background-color: #fef0f0;
-  border-color: #fde2e2;
-  color: #f56c6c;
+  background-color: var(--el-color-danger-light-9);
+  border-color: var(--el-color-danger-light-7);
+  color: var(--el-color-danger);
   max-height: 350px;
 }
 </style>

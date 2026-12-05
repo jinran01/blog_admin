@@ -15,7 +15,7 @@
           :default-active="activePath"
           class="el-menu-vertical"
           :collapse="isCollapse"
-          active-text-color="#409eff"
+          active-text-color="var(--el-color-primary)"
           router
           unique-opened
       >
@@ -43,7 +43,7 @@
         <el-menu
             :default-active="activePath"
             class="el-menu-vertical"
-            active-text-color="#409eff"
+            active-text-color="var(--el-color-primary)"
             router
             unique-opened
             @select="handleMobileMenuSelect"
@@ -80,6 +80,80 @@
 
         <div class="header-right">
           <div class="toolbar">
+            <!-- 顶部待办提醒小铃铛 -->
+            <el-popover
+                v-model:visible="todoPopoverVisible"
+                placement="bottom-end"
+                :width="300"
+                trigger="click"
+            >
+              <template #reference>
+                <span class="toolbar-bell-trigger" :title="hasPendingTodo ? `有 ${todoStore.total} 项待办未处理` : '待办提醒'">
+                  <el-badge
+                      is-dot
+                      :hidden="!hasPendingTodo"
+                      class="todo-badge"
+                  >
+                    <el-icon class="toolbar-icon bell-icon">
+                      <Bell />
+                    </el-icon>
+                  </el-badge>
+                </span>
+              </template>
+
+              <div class="todo-popover">
+                <div class="todo-popover-header">
+                  <span class="todo-popover-title">
+                    待办提醒
+                    <el-tag v-if="hasPendingTodo" size="small" type="danger" round>
+                      {{ todoStore.total }}
+                    </el-tag>
+                  </span>
+                  <el-button
+                      link
+                      size="small"
+                      :icon="Refresh"
+                      :loading="todoStore.loading"
+                      @click="todoStore.fetchTodoSummary()"
+                  >
+                    刷新
+                  </el-button>
+                </div>
+
+                <div class="todo-list">
+                  <div
+                      v-for="item in todoItems"
+                      :key="item.key"
+                      class="todo-item"
+                      :class="{ 'has-pending': item.count > 0 }"
+                      @click="handleClickTodoItem(item)"
+                  >
+                    <div class="todo-item-left">
+                      <el-icon class="todo-item-icon" :style="{ color: item.color }">
+                        <component :is="item.icon" />
+                      </el-icon>
+                      <div class="todo-item-text">
+                        <span class="todo-item-label">{{ item.label }}</span>
+                        <span class="todo-item-desc">{{ item.desc }}</span>
+                      </div>
+                    </div>
+                    <el-tag
+                        size="small"
+                        :type="item.count > 0 ? item.tagType : 'info'"
+                        :effect="item.count > 0 ? 'dark' : 'plain'"
+                        round
+                    >
+                      {{ item.count }}
+                    </el-tag>
+                  </div>
+                </div>
+
+                <div v-if="!hasPendingTodo" class="todo-all-clear">
+                  所有待办已处理完毕
+                </div>
+              </div>
+            </el-popover>
+
             <el-tooltip content="访问博客前台" placement="bottom">
               <el-icon class="toolbar-icon" @click="openBlogFrontend">
                 <Promotion />
@@ -114,11 +188,20 @@
         </div>
       </el-header>
 
+      <!-- 顶部多标签页栏（桌面端展示） -->
+      <TabsView v-if="!isMobile" @refresh-view="handleRefreshView" />
+
       <!-- 内容展示栏 -->
       <el-main class="main-content">
-        <router-view v-slot="{ Component }">
+        <router-view v-slot="{ Component, route: currentRoute }">
           <transition name="fade-transform" mode="out-in">
-            <component :is="Component" />
+            <keep-alive :include="cachedViews">
+              <component
+                  v-if="Component && !isRefreshing"
+                  :is="wrapRouteComponent(Component, currentRoute)"
+                  :key="currentRoute.path === '/article/create' ? currentRoute.fullPath : currentRoute.path"
+              />
+            </keep-alive>
           </transition>
         </router-view>
       </el-main>
@@ -127,23 +210,141 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch, h, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { resetDynamicRoutes } from '@/router'
 import { useUserStore } from '@/store/user'
 import { useAppStore } from '@/store/app'
+import { useTabsStore } from '@/store/tabs'
+import { useTodoStore } from '@/store/todo'
 import { ElMessage } from 'element-plus'
-import { Fold, Expand, ArrowDown, FullScreen, Moon, Sunny, Promotion } from '@element-plus/icons-vue'
+import { Fold, Expand, ArrowDown, FullScreen, Moon, Sunny, Promotion, Bell, Refresh, ChatDotRound, Link, Document, Message } from '@element-plus/icons-vue'
 import { getConfig } from '@/api/system'
 import { useDevice } from '@/composables/useDevice'
 import { getAbsoluteUrl } from '@/utils/oss'
 import SidebarMenuItem from './components/SidebarMenuItem.vue'
+import TabsView from './components/TabsView.vue'
 
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 const appStore = useAppStore()
+const tabsStore = useTabsStore()
+const todoStore = useTodoStore()
 const { isMobile } = useDevice()
+
+const todoPopoverVisible = ref(false)
+const hasPendingTodo = computed(() => todoStore.total > 0)
+
+// 从当前用户动态菜单树中查找匹配路由路径，避免硬编码路径与后端菜单配置不一致
+const findMenuPathByKeyword = (keyword, fallback) => {
+  const walk = (list = []) => {
+    for (const item of list) {
+      const comp = String(item?.component || '').toLowerCase()
+      const path = String(item?.path || '')
+      if (comp.includes(keyword) || path.toLowerCase().includes(keyword)) {
+        if (path && item.component && item.component !== 'Layout') {
+          return path
+        }
+      }
+      if (item?.children?.length) {
+        const found = walk(item.children)
+        if (found) return found
+      }
+    }
+    return ''
+  }
+  return walk(appStore.menuList) || fallback
+}
+
+const todoItems = computed(() => [
+  {
+    key: 'comments',
+    label: '待审核评论',
+    desc: '需要人工审核的读者评论',
+    count: todoStore.pendingComments,
+    icon: ChatDotRound,
+    color: '#f56c6c',
+    tagType: 'danger',
+    keyword: 'comment',
+    fallbackPath: '/interaction/comment',
+    query: { status: '0' }
+  },
+  {
+    key: 'links',
+    label: '待审核友链',
+    desc: '等待审批的友链申请',
+    count: todoStore.pendingLinks,
+    icon: Link,
+    color: '#e6a23c',
+    tagType: 'warning',
+    keyword: 'link',
+    fallbackPath: '/system/link',
+    query: { status: '0' }
+  },
+  {
+    key: 'drafts',
+    label: '草稿箱文章',
+    desc: '尚未发布的文章草稿',
+    count: todoStore.draftArticles,
+    icon: Document,
+    color: 'var(--el-color-primary)',
+    tagType: 'primary',
+    keyword: 'article/list',
+    fallbackPath: '/article/list',
+    query: { status: '0' }
+  },
+  {
+    key: 'messages',
+    label: '隐藏/待审留言',
+    desc: '当前处于隐藏状态的留言',
+    count: todoStore.hiddenMessages,
+    icon: Message,
+    color: '#909399',
+    tagType: 'warning',
+    keyword: 'message',
+    fallbackPath: '/interaction/message',
+    query: {}
+  }
+])
+
+const handleClickTodoItem = (item) => {
+  todoPopoverVisible.value = false
+  const targetPath = findMenuPathByKeyword(item.keyword, item.fallbackPath)
+  router.push({
+    path: targetPath,
+    query: item.count > 0 ? item.query : {}
+  })
+}
+
+const cachedViews = computed(() => tabsStore.cachedViews)
+const isRefreshing = ref(false)
+
+// 按路由 path 生成唯一 name 的薄包装组件，解决多个 list.vue 同名导致 keep-alive 冲突的问题
+const routeWrapperMap = new Map()
+const wrapRouteComponent = (component, currentRoute) => {
+  if (!component || !currentRoute?.path) return component
+  const wrapperName = currentRoute.path
+  if (routeWrapperMap.has(wrapperName)) {
+    return routeWrapperMap.get(wrapperName)
+  }
+  const wrapper = {
+    name: wrapperName,
+    render() {
+      return h(component)
+    }
+  }
+  routeWrapperMap.set(wrapperName, wrapper)
+  return wrapper
+}
+
+const handleRefreshView = async (path) => {
+  tabsStore.delCachedView(path)
+  isRefreshing.value = true
+  await nextTick()
+  isRefreshing.value = false
+  tabsStore.addCachedView(path)
+}
 
 const breadcrumbs = ref([])
 const isCollapse = ref(false)
@@ -185,6 +386,7 @@ watch(isMobile, (mobile) => {
 onMounted(async () => {
   getBreadcrumbs()
   cleanupListeners = appStore.initListeners()
+  todoStore.startPolling(60000)
 
   try {
     await Promise.all([
@@ -198,6 +400,8 @@ onMounted(async () => {
 
 onUnmounted(() => {
   if (cleanupListeners) cleanupListeners()
+  todoStore.stopPolling()
+  routeWrapperMap.clear()
 })
 
 const toggleDark = () => appStore.toggleDark()
@@ -288,8 +492,8 @@ const handleCommand = (command) => {
   overflow: hidden;
   flex-shrink: 0;
 }
-.logo-text { font-size: 20px; font-weight: bold; letter-spacing: 1px; }
-.logo-text-mini { font-size: 24px; font-weight: bold; }
+.logo-text { font-family: var(--ed-serif-font); font-size: 20px; font-weight: bold; letter-spacing: 0.8px; }
+.logo-text-mini { font-family: var(--ed-serif-font); font-size: 24px; font-weight: bold; }
 .el-menu-vertical { border-right: none; flex: 1; overflow-y: auto; }
 .top-header {
   height: 60px;
@@ -340,6 +544,86 @@ const handleCommand = (command) => {
 }
 .toolbar-icon:last-child { margin-right: 0; }
 .toolbar-icon:hover { color: var(--el-color-primary); transform: scale(1.1); }
+.toolbar-bell-trigger {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 15px;
+  cursor: pointer;
+}
+.toolbar-bell-trigger .bell-icon {
+  margin-right: 0;
+}
+.todo-badge :deep(.el-badge__content.is-fixed) {
+  top: 2px;
+  right: 4px;
+}
+.todo-popover-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.todo-popover-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.todo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.todo-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+.todo-item:hover {
+  background-color: var(--el-fill-color-light);
+}
+.todo-item.has-pending {
+  background-color: var(--el-color-primary-light-9);
+}
+.todo-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.todo-item-icon {
+  font-size: 18px;
+  flex-shrink: 0;
+}
+.todo-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.todo-item-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--el-text-color-primary);
+}
+.todo-item-desc {
+  font-size: 11.5px;
+  color: var(--el-text-color-secondary);
+}
+.todo-all-clear {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--el-border-color-lighter);
+  text-align: center;
+  font-size: 12px;
+  color: var(--el-color-success);
+}
 .user-dropdown { display: flex; align-items: center; cursor: pointer; color: var(--el-text-color-primary); }
 .avatar { margin-right: 8px; }
 .nickname { font-size: 14px; margin-right: 5px; }

@@ -12,7 +12,13 @@ import 'element-plus/es/components/loading/style/css'
 import { ElLoading } from 'element-plus'
 import { registerCommonIcons } from './utils/icons'
 
+import './styles/editorial-theme.css'
 import './styles/mobile.css'
+
+// 启动前即刻同步暗黑模式类，确保登录页和 404 页首帧无闪烁
+if (localStorage.getItem('vueuse-color-scheme') === 'dark') {
+    document.documentElement.classList.add('dark')
+}
 
 const app = createApp(App)
 const pinia = createPinia()

@@ -51,3 +51,14 @@ export function saveConfig(data) {
         data:data
     })
 }
+
+/**
+ * 获取后台顶部待办提醒汇总
+ * 返回: { total, pendingComments, pendingLinks, draftArticles, hiddenMessages }
+ */
+export function getTodoSummaryAPI() {
+    return request({
+        url: '/sys/todo/summary',
+        method: 'get'
+    })
+}

@@ -159,12 +159,16 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, watch, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getCommentPageAPI, auditCommentAPI, deleteCommentAPI } from '@/api/comment'
 import { useDevice } from '@/composables/useDevice'
+import { useTodoStore } from '@/store/todo'
 import { getOssHost, getAbsoluteUrl } from '@/utils/oss'
 
+const route = useRoute()
+const todoStore = useTodoStore()
 const { isMobile } = useDevice()
 
 // 状态字典映射
@@ -231,6 +235,7 @@ const handleAudit = async (id, targetStatus) => {
     await auditCommentAPI({ ids: [id], status: targetStatus })
     ElMessage.success('审批状态已变更')
     await getList()
+    todoStore.fetchTodoSummary()
   } catch (err) {
     ElMessage.error('审批操作失败')
   } finally {
@@ -258,6 +263,7 @@ const handleBatchAudit = (targetStatus) => {
       ElMessage.success(`已批量${actionText} ${ids.length} 条评论`)
       selectedIds.value = []
       await getList()
+      todoStore.fetchTodoSummary()
     } catch (err) {
       ElMessage.error(`批量${actionText}失败`)
     } finally {
@@ -281,11 +287,34 @@ const handleDelete = (row) => {
 
     ElMessage.success('物理删除成功')
     await getList()
+    todoStore.fetchTodoSummary()
 
   }).catch(() => {})
 }
 
+const syncStatusFromQuery = () => {
+  if (route.query.status !== undefined && route.query.status !== '') {
+    const parsed = Number(route.query.status)
+    if (!Number.isNaN(parsed)) {
+      queryParams.status = parsed
+      queryParams.current = 1
+      return true
+    }
+  }
+  return false
+}
+
+watch(
+  () => route.query.status,
+  () => {
+    if (syncStatusFromQuery()) {
+      getList()
+    }
+  }
+)
+
 onMounted(async () => {
+  syncStatusFromQuery()
   await getList()
   try {
     ossHost.value = await getOssHost()
@@ -308,7 +337,7 @@ onMounted(async () => {
   margin-bottom: 14px;
 }
 .comment-content-text {
-  color: #334155;
+  color: var(--el-text-color-regular);
   font-size: 14px;
   white-space: pre-wrap; /* 保持评论换行格式 */
   word-break: break-all;

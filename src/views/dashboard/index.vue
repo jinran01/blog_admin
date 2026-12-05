@@ -193,10 +193,10 @@ let clockTimer = null
 
 // 响应式数据
 const metricCards = ref([
-  { title: '文章总数', value: '0',  icon: Document, bgColor: '#f0f5ff', color: '#2f54eb' },
-  { title: '全站访问', value: '0',  icon: View, bgColor: '#fff7e6', color: '#fa8c16' },
-  { title: '累计评论', value: '0',  icon: ChatLineSquare, bgColor: '#f6ffed', color: '#52c41a' },
-  { title: '活跃用户', value: '0', icon: UserFilled, bgColor: '#fff0f6', color: '#eb2f96' }
+  { title: '文章总数', value: '0',  icon: Document, bgColor: 'rgba(180, 83, 9, 0.12)', color: '#b45309' },
+  { title: '全站访问', value: '0',  icon: View, bgColor: 'rgba(217, 119, 6, 0.12)', color: '#d97706' },
+  { title: '累计评论', value: '0',  icon: ChatLineSquare, bgColor: 'rgba(63, 130, 82, 0.12)', color: '#3f8252' },
+  { title: '活跃用户', value: '0', icon: UserFilled, bgColor: 'rgba(159, 62, 82, 0.12)', color: '#9f3e52' }
 ])
 
 const recentArticles = ref([])
@@ -241,8 +241,8 @@ const calculatePercent = (value) => {
 
 // 🎯 排行榜进度条主题配色自适应
 const getRankColor = (index) => {
-  const colors = ['#2f54eb', '#1890ff', '#52c41a', '#fa8c16', '#eb2f96']
-  return colors[index] || '#bfbfbf'
+  const colors = ['#b45309', '#d97706', '#3f8252', '#7c6a56', '#9f3e52']
+  return colors[index] || '#a8a29e'
 }
 
 // 响应容器尺寸变化（含侧边栏折叠/展开）
@@ -255,8 +255,8 @@ const handleResize = () => {
 // 动态同步暗黑/亮色主题到所有 ECharts 实例
 const applyChartsTheme = () => {
   const isDark = appStore.isDark
-  const textColor = isDark ? '#cfd3dc' : '#666'
-  const splitLineColor = isDark ? '#2b2b2c' : '#f0f0f0'
+  const textColor = isDark ? '#d6d0c6' : '#78716c'
+  const splitLineColor = isDark ? '#2d2a25' : '#f0ebe2'
 
   if (trendChartInstance) {
     trendChartInstance.setOption({
@@ -272,7 +272,7 @@ const applyChartsTheme = () => {
   if (categoryChartInstance) {
     categoryChartInstance.setOption({
       series: [{
-        itemStyle: { borderColor: isDark ? '#1d1e1f' : '#fff' }
+        itemStyle: { borderColor: isDark ? '#1d1b18' : '#fff' }
       }]
     })
   }
@@ -282,16 +282,16 @@ const applyChartsTheme = () => {
       visualMap: {
         inRange: {
           color: isDark
-              ? ['#111b36', '#143066', '#1890ff', '#00e5ff']
-              : ['#e6f7ff', '#bae7ff', '#1890ff', '#0050b3']
+              ? ['#2d2216', '#6b3a10', '#b45309', '#f59e0b']
+              : ['#fdf4e7', '#f5d5a7', '#d97706', '#92400e']
         },
-        textStyle: { color: isDark ? '#fff' : '#666' }
+        textStyle: { color: isDark ? '#d6d0c6' : '#78716c' }
       },
       series: [{
-        label: { color: isDark ? '#99a9bf' : '#555' },
+        label: { color: isDark ? '#a8a29e' : '#57534e' },
         itemStyle: {
-          borderColor: isDark ? 'rgba(0, 229, 255, 0.2)' : '#fff',
-          areaColor: isDark ? '#0b1630' : '#f5f5f5'
+          borderColor: isDark ? 'rgba(217, 119, 6, 0.25)' : '#fff',
+          areaColor: isDark ? '#24211d' : '#f3efe8'
         }
       }]
     })
@@ -303,8 +303,8 @@ watch(() => appStore.isDark, applyChartsTheme)
 // 图表初始化
 const initCharts = () => {
   const isDark = appStore.isDark
-  const textColor = isDark ? '#cfd3dc' : '#666'
-  const splitLineColor = isDark ? '#2b2b2c' : '#f0f0f0'
+  const textColor = isDark ? '#d6d0c6' : '#78716c'
+  const splitLineColor = isDark ? '#2d2a25' : '#f0ebe2'
 
   // 1. 趋势折线图安全初始化
   const trendDom = document.getElementById('trend-chart')
@@ -320,8 +320,8 @@ const initCharts = () => {
       xAxis: { type: 'category', boundaryGap: false, data: [], axisLabel: { color: textColor } },
       yAxis: { type: 'value', axisLabel: { color: textColor }, splitLine: { lineStyle: { color: splitLineColor } } },
       series: [
-        { name: '文章发布', type: 'line', smooth: true, data: [], itemStyle: { color: '#2f54eb' } },
-        { name: '页面浏览', type: 'line', smooth: true, data: [], itemStyle: { color: '#fa8c16' } }
+        { name: '文章发布', type: 'line', smooth: true, data: [], itemStyle: { color: '#b45309' } },
+        { name: '页面浏览', type: 'line', smooth: true, data: [], itemStyle: { color: '#3f8252' } }
       ]
     })
   }
@@ -341,7 +341,7 @@ const initCharts = () => {
           type: 'pie',
           radius: ['40%', '70%'],
           avoidLabelOverlap: false,
-          itemStyle: { borderRadius: 10, borderColor: isDark ? '#1d1e1f' : '#fff', borderWidth: 2 },
+          itemStyle: { borderRadius: 10, borderColor: isDark ? '#1d1b18' : '#fff', borderWidth: 2 },
           label: { show: false, position: 'center' },
           data: []
         }
@@ -404,11 +404,11 @@ const initChinaMap = async () => {
         calculable: true,
         inRange: {
           color: isDarkTheme
-              ? ['#111b36', '#143066', '#1890ff', '#00e5ff']
-              : ['#e6f7ff', '#bae7ff', '#1890ff', '#0050b3']
+              ? ['#2d2216', '#6b3a10', '#b45309', '#f59e0b']
+              : ['#fdf4e7', '#f5d5a7', '#d97706', '#92400e']
         },
         textStyle: {
-          color: isDarkTheme ? '#fff' : '#666'
+          color: isDarkTheme ? '#d6d0c6' : '#78716c'
         }
       },
       series: [
@@ -456,14 +456,14 @@ const initChinaMap = async () => {
           label: {
             show: true,
             fontSize: 10,
-            color: isDarkTheme ? '#99a9bf' : '#555'
+            color: isDarkTheme ? '#a8a29e' : '#57534e'
           },
           zoom: 1.2,
           top: '10%',
           bottom: '5%',
           itemStyle: {
-            borderColor: isDarkTheme ? 'rgba(0, 229, 255, 0.2)' : '#fff',
-            areaColor: isDarkTheme ? '#0b1630' : '#f5f5f5'
+            borderColor: isDarkTheme ? 'rgba(217, 119, 6, 0.25)' : '#fff',
+            areaColor: isDarkTheme ? '#24211d' : '#f3efe8'
           },
           emphasis: {
             label: {
@@ -495,7 +495,7 @@ const initChinaMap = async () => {
       grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
       xAxis: { type: 'value' },
       yAxis: { type: 'category', data: visitorData.value.map(d => d.name) },
-      series: [{ name: '访问次数', type: 'bar', data: visitorData.value.map(d => d.value), itemStyle: { color: '#1890ff' } }]
+      series: [{ name: '访问次数', type: 'bar', data: visitorData.value.map(d => d.value), itemStyle: { color: '#b45309', borderRadius: [0, 4, 4, 0] } }]
     })
   } finally {
     mapLoading.value = false
@@ -552,8 +552,8 @@ const loadDashboardData = async () => {
         trendChartInstance.setOption({
           xAxis: { type: 'category', boundaryGap: false, data: data.trendData.dates },
           series: [
-            { name: '文章发布', type: 'line', smooth: true, data: data.trendData.publishCounts, itemStyle: { color: '#2f54eb' } },
-            { name: '页面浏览', type: 'line', smooth: true, data: data.trendData.viewCounts, itemStyle: { color: '#fa8c16' } }
+            { name: '文章发布', type: 'line', smooth: true, data: data.trendData.publishCounts, itemStyle: { color: '#b45309' } },
+            { name: '页面浏览', type: 'line', smooth: true, data: data.trendData.viewCounts, itemStyle: { color: '#3f8252' } }
           ]
         })
       }
@@ -769,11 +769,11 @@ onUnmounted(() => {
   font-size: 32px;
   font-weight: 700;
   letter-spacing: 2px;
-  /* 🎯 核心：炫彩渐变流光文字效果 */
-  background: linear-gradient(135deg, #6d28d9, #a855f7, #f43f5e);
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(135deg, #92400e, #b45309, #d97706);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 2px 8px rgba(168, 85, 247, 0.2));
+  filter: drop-shadow(0 2px 6px rgba(180, 83, 9, 0.16));
 }
 
 @media (max-width: 768px) {

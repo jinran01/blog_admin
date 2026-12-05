@@ -173,7 +173,9 @@ import {
   delMessageListAPI, changeStatus
 } from '@/api/message' // 请根据你实际的 api 路径存放进行调整
 import { useDevice } from '@/composables/useDevice'
+import { useTodoStore } from '@/store/todo'
 
+const todoStore = useTodoStore()
 const { isMobile } = useDevice()
 
 const queryFormRef = ref(null)
@@ -209,6 +211,7 @@ const handleChangeStatus = async (row, targetStatus) => {
     await changeStatus({ ids: [row.id], status: targetStatus })
     ElMessage.success(targetStatus === 0 ? '留言已通过并显示' : '留言已隐藏')
     await fetchMessagePage()
+    todoStore.fetchTodoSummary()
   } catch (error) {
     console.error('变更留言状态失败:', error)
   } finally {
@@ -236,6 +239,7 @@ const handleBatchStatus = (targetStatus) => {
       ElMessage.success(`已批量${actionText} ${ids.length} 条留言`)
       selectedIds.value = []
       await fetchMessagePage()
+      todoStore.fetchTodoSummary()
     } catch (error) {
       console.error('批量审核留言失败:', error)
     } finally {
@@ -313,7 +317,7 @@ const handleSingleDelete = (row) => {
   ElMessageBox.confirm(
       h('div', null, [
         h('p', { style: 'margin: 0 0 10px 0;' }, `警告：确定要永久删除用户「${row.nickname || '匿名用户'}」的这条留言吗？`),
-        h('p', { style: 'margin: 0; color: #ff2a6d; font-weight: bold;' }, '[高危操作]：删除后将立即生效并同步清理前台留言缓存，此操作不可撤销。')
+        h('p', { style: 'margin: 0; color: var(--el-color-danger); font-weight: bold;' }, '[高危操作]：删除后将立即生效并同步清理前台留言缓存，此操作不可撤销。')
       ]),
       '删除留言确认',
       {
@@ -329,6 +333,7 @@ const handleSingleDelete = (row) => {
         pagination.pageNum--
       }
       fetchMessagePage()
+      todoStore.fetchTodoSummary()
     } catch (error) {
       console.error('删除留言失败:', error)
     }
@@ -342,7 +347,7 @@ const handleBatchDelete = () => {
   ElMessageBox.confirm(
       h('div', null, [
         h('p', { style: 'margin: 0 0 10px 0;' }, `确定要永久删除选中的 ${ids.length} 条留言吗？`),
-        h('p', { style: 'margin: 0; color: #ff2a6d; font-weight: bold;' }, '[高危操作]：批量物理删除不可逆，请仔细核对后再确认。')
+        h('p', { style: 'margin: 0; color: var(--el-color-danger); font-weight: bold;' }, '[高危操作]：批量物理删除不可逆，请仔细核对后再确认。')
       ]),
       '批量删除留言确认',
       {
@@ -359,6 +364,7 @@ const handleBatchDelete = () => {
         pagination.pageNum--
       }
       fetchMessagePage()
+      todoStore.fetchTodoSummary()
     } catch (error) {
       console.error('批量删除留言失败:', error)
     }

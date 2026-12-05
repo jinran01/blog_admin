@@ -1,27 +1,47 @@
 <template>
   <div class="site-config-container">
     <el-form
-        ref="configFormRef"
-        :model="configForm"
-        :rules="configRules"
-        label-position="top"
-        v-loading="loading"
-        @submit.prevent
+      ref="configFormRef"
+      :model="configForm"
+      :rules="configRules"
+      label-position="top"
+      v-loading="loading"
+      @submit.prevent
     >
-      <el-card class="control-card" shadow="never">
+      <!-- 顶部吸顶操作栏 -->
+      <el-card class="control-card sticky-toolbar-card" shadow="never">
         <div class="control-toolbar">
           <div class="left-info">
-            <h3 class="config-title">全局网站配置</h3>
+            <div class="title-row">
+              <h3 class="config-title">全局网站配置</h3>
+              <el-tag
+                v-if="hasUnsavedChanges"
+                type="warning"
+                size="small"
+                effect="light"
+                round
+              >
+                有未保存修改
+              </el-tag>
+            </div>
             <p class="config-subtitle">管理前台门户站点的核心元数据、运营公告、SEO 优化及安全核心参数</p>
           </div>
           <div class="right-btn-group">
-            <el-button :icon="Refresh" class="action-btn" @click="resetConfigForm">重置修改</el-button>
             <el-button
-                type="primary"
-                :icon="Check"
-                class="save-btn"
-                :loading="submitLoading"
-                @click="submitConfigForm"
+              :icon="Refresh"
+              class="action-btn"
+              :disabled="!hasUnsavedChanges"
+              @click="resetConfigForm"
+            >
+              重置修改
+            </el-button>
+            <el-button
+              type="primary"
+              :icon="Check"
+              class="save-btn"
+              title="快捷键 Ctrl+S 保存配置"
+              :loading="submitLoading"
+              @click="submitConfigForm"
             >
               保存全局配置
             </el-button>
@@ -30,6 +50,7 @@
       </el-card>
 
       <el-row :gutter="16" style="margin-top: 16px;">
+        <!-- 左侧主配置区 -->
         <el-col :xs="24" :sm="24" :md="14" :lg="16" :xl="16">
           <el-card class="config-card" shadow="never">
             <template #header>
@@ -41,20 +62,20 @@
 
             <el-row :gutter="20">
               <el-col :xs="24" :sm="12">
-                <el-form-item label="网站名称 (Site Name)" prop="siteName" required>
-                  <el-input v-model="configForm.siteName" placeholder="如：极客聚合后台管理系统" maxlength="50" />
+                <el-form-item label="网站名称" prop="siteName" required>
+                  <el-input v-model="configForm.siteName" placeholder="如：我的个人博客" maxlength="50" />
                 </el-form-item>
               </el-col>
               <el-col :xs="24" :sm="12">
-                <el-form-item label="站点域名 (Domain)" prop="siteDomain" required>
-                  <el-input v-model="configForm.siteDomain" placeholder="如：https://admin.geek.com" />
+                <el-form-item label="站点域名" prop="siteDomain" required>
+                  <el-input v-model="configForm.siteDomain" placeholder="如：https://blog.example.com" />
                 </el-form-item>
               </el-col>
             </el-row>
 
             <el-row :gutter="20">
               <el-col :xs="24" :sm="12">
-                <el-form-item label="备案号 (ICP)" prop="icpRecord">
+                <el-form-item label="ICP 备案号" prop="icpRecord">
                   <el-input v-model="configForm.icpRecord" placeholder="如：京ICP备2026xxxx号-1" />
                 </el-form-item>
               </el-col>
@@ -67,19 +88,19 @@
 
             <el-row :gutter="20">
               <el-col :xs="24" :sm="12">
-                <el-form-item label="开站建站时间 (Establish Date)" prop="createSiteTime">
+                <el-form-item label="建站时间" prop="createSiteTime">
                   <el-date-picker
-                      v-model="configForm.createSiteTime"
-                      type="date"
-                      placeholder="选择建站初始日期"
-                      value-format="YYYY-MM-DD"
-                      style="width: 100%"
+                    v-model="configForm.createSiteTime"
+                    type="date"
+                    placeholder="选择建站初始日期"
+                    value-format="YYYY-MM-DD"
+                    style="width: 100%"
                   />
                 </el-form-item>
               </el-col>
               <el-col :xs="24" :sm="12">
-                <el-form-item label="版权所有宣告 (Copyright)" prop="copyright">
-                  <el-input v-model="configForm.copyright" placeholder="如：Copyright © 2026 GeekTeam." />
+                <el-form-item label="版权声明" prop="copyright">
+                  <el-input v-model="configForm.copyright" placeholder="如：版权所有 © 2026 个人博客" />
                 </el-form-item>
               </el-col>
             </el-row>
@@ -89,28 +110,37 @@
             <template #header>
               <div class="card-header-title">
                 <el-icon><Notification /></el-icon>
-                <span>全局公告与动态通知 (Notice)</span>
+                <span>全局公告与动态通知</span>
+                <el-tag
+                  v-if="configForm.enableNotice === '0'"
+                  type="info"
+                  size="small"
+                  effect="plain"
+                  style="margin-left: auto;"
+                >
+                  当前未启用展示
+                </el-tag>
               </div>
             </template>
 
             <div class="switch-item" style="margin-bottom: 12px; padding: 0;">
               <div class="switch-label-group">
                 <span class="switch-title">启用全站顶部公告条</span>
-                <span class="switch-desc">开启后将在前台首页顶部以高亮跑马灯形式循环播放下方内容</span>
+                <span class="switch-desc">开启后将在前台首页顶部以高亮提示条形式展示下方内容</span>
               </div>
-              <el-form-item prop="enableNotice" label-width="0" style="margin-bottom: 0;">
-                <el-switch v-model="configForm.enableNotice" active-value="1" inactive-value="0"/>
+              <el-form-item prop="enableNotice" label-width="0" class="switch-form-item">
+                <el-switch v-model="configForm.enableNotice" active-value="1" inactive-value="0" />
               </el-form-item>
             </div>
 
             <el-form-item label="公告详细内容" prop="noticeContent">
               <el-input
-                  v-model="configForm.noticeContent"
-                  type="textarea"
-                  :rows="4"
-                  placeholder="请输入面向全站读者的系统通知，支持简单纯文本或 HTML 标签..."
-                  maxlength="1000"
-                  show-word-limit
+                v-model="configForm.noticeContent"
+                type="textarea"
+                :rows="4"
+                placeholder="请输入面向全站读者的系统通知，支持纯文本或简单 HTML 标签..."
+                maxlength="1000"
+                show-word-limit
               />
             </el-form-item>
           </el-card>
@@ -123,27 +153,28 @@
               </div>
             </template>
 
-            <el-form-item label="核心检索关键词 (SEO Keywords)" prop="seoKeywords">
+            <el-form-item label="SEO 关键词" prop="seoKeywords">
               <el-input
-                  v-model="configForm.seoKeywords"
-                  placeholder="多个关键词请用英文逗号隔开，如：后台框架, Vue3, SpringBoot"
-                  maxlength="200"
+                v-model="configForm.seoKeywords"
+                placeholder="多个关键词请用英文逗号隔开，如：个人博客, 技术分享, Vue3, SpringBoot"
+                maxlength="200"
               />
             </el-form-item>
 
-            <el-form-item label="站点描述元数据 (SEO Description)" prop="seoDescription">
+            <el-form-item label="SEO 站点描述" prop="seoDescription">
               <el-input
-                  v-model="configForm.seoDescription"
-                  type="textarea"
-                  :rows="3"
-                  placeholder="请简要描述当前站点的定位，利于百度/谷歌等搜索引擎收录抓取"
-                  maxlength="500"
-                  show-word-limit
+                v-model="configForm.seoDescription"
+                type="textarea"
+                :rows="3"
+                placeholder="请简要描述当前站点的定位，利于百度/谷歌等搜索引擎收录抓取"
+                maxlength="500"
+                show-word-limit
               />
             </el-form-item>
           </el-card>
         </el-col>
 
+        <!-- 右侧视觉资产与运行开关 -->
         <el-col :xs="24" :sm="24" :md="10" :lg="8" :xl="8">
           <el-card class="config-card" shadow="never">
             <template #header>
@@ -153,43 +184,91 @@
               </div>
             </template>
 
-            <el-form-item label="站点 LOGO" prop="siteLogo">
+            <el-form-item label="站点图标" prop="siteLogo">
               <div class="media-uploader-wrapper" v-loading="logoUploading" element-loading-text="正在上传...">
-                <div class="preview-logo-box" v-if="configForm.siteLogo">
-                  <img :src="configForm.siteLogo" alt="Logo Preview" />
+                <div class="preview-logo-box" v-if="logoPreviewUrl">
+                  <el-image
+                    :src="logoPreviewUrl"
+                    :preview-src-list="[logoPreviewUrl]"
+                    preview-teleported
+                    fit="contain"
+                    class="preview-img"
+                  />
                 </div>
-                <el-input v-model="configForm.siteLogo" placeholder="请输入或上传图片 URL" style="margin-bottom: 8px;">
-                  <template #append><span class="code-text select-all">URL</span></template>
+                <el-input
+                  v-model="configForm.siteLogo"
+                  placeholder="请输入、上传或从素材库选择图标"
+                  clearable
+                  style="margin-bottom: 10px;"
+                >
+                  <template #append>
+                    <el-button
+                      :icon="TopRight"
+                      :disabled="!logoPreviewUrl"
+                      title="新窗口查看图片"
+                      @click="openExternalUrl(logoPreviewUrl)"
+                    />
+                  </template>
                 </el-input>
-                <el-upload
+                <div class="media-action-row">
+                  <el-upload
                     action="#"
                     :show-file-list="false"
                     :http-request="handleLogoUpload"
                     accept="image/*"
-                >
-                  <el-button type="primary" plain size="small">点击上传新 LOGO</el-button>
-                </el-upload>
+                  >
+                    <el-button type="primary" plain size="small" :icon="Upload">上传新图标</el-button>
+                  </el-upload>
+                  <el-button size="small" :icon="Picture" @click="openImagePicker('logo')">
+                    从素材库选择
+                  </el-button>
+                </div>
+                <div class="media-hint">支持 PNG / JPG / WebP / SVG / ICO，建议大小不超过 2MB</div>
               </div>
             </el-form-item>
 
             <el-divider style="margin: 16px 0;" />
 
-            <el-form-item label="博客首页巨幕背景图 (Home Banner)" prop="homeBackgroundImage">
+            <el-form-item label="博客首页背景图" prop="homeBackgroundImage">
               <div class="media-uploader-wrapper" v-loading="bannerUploading" element-loading-text="正在上传...">
-                <div class="preview-banner-box" v-if="configForm.homeBackgroundImage">
-                  <img :src="configForm.homeBackgroundImage" alt="Banner Preview" />
+                <div class="preview-banner-box" v-if="bannerPreviewUrl">
+                  <el-image
+                    :src="bannerPreviewUrl"
+                    :preview-src-list="[bannerPreviewUrl]"
+                    preview-teleported
+                    fit="cover"
+                    class="preview-img"
+                  />
                 </div>
-                <el-input v-model="configForm.homeBackgroundImage" placeholder="请输入或上传大图 URL" style="margin-bottom: 8px;">
-                  <template #append><span class="code-text select-all">URL</span></template>
+                <el-input
+                  v-model="configForm.homeBackgroundImage"
+                  placeholder="请输入、上传或从素材库选择背景图"
+                  clearable
+                  style="margin-bottom: 10px;"
+                >
+                  <template #append>
+                    <el-button
+                      :icon="TopRight"
+                      :disabled="!bannerPreviewUrl"
+                      title="新窗口查看图片"
+                      @click="openExternalUrl(bannerPreviewUrl)"
+                    />
+                  </template>
                 </el-input>
-                <el-upload
+                <div class="media-action-row">
+                  <el-upload
                     action="#"
                     :show-file-list="false"
                     :http-request="handleBannerUpload"
                     accept="image/*"
-                >
-                  <el-button type="success" plain size="small">更换主页背景图</el-button>
-                </el-upload>
+                  >
+                    <el-button type="primary" plain size="small" :icon="Upload">上传背景图</el-button>
+                  </el-upload>
+                  <el-button size="small" :icon="Picture" @click="openImagePicker('banner')">
+                    从素材库选择
+                  </el-button>
+                </div>
+                <div class="media-hint">支持 JPG / PNG / WebP / GIF，建议宽度 ≥ 1920px，不超过 5MB</div>
               </div>
             </el-form-item>
           </el-card>
@@ -204,11 +283,22 @@
 
             <div class="switch-item">
               <div class="switch-label-group">
-                <span class="switch-title">站点运行状态 (Site Status)</span>
+                <span class="switch-title">
+                  站点运行状态
+                  <el-tag
+                    v-if="configForm.siteStatus === '0'"
+                    type="danger"
+                    size="small"
+                    effect="plain"
+                    style="margin-left: 8px;"
+                  >
+                    维护模式
+                  </el-tag>
+                </span>
                 <span class="switch-desc">关闭后前台门户将阻断访问，进入系统维护页面</span>
               </div>
-              <el-form-item prop="siteStatus" label-width="0">
-                <el-switch v-model="configForm.siteStatus" active-value='1' inactive-value='0' />
+              <el-form-item prop="siteStatus" label-width="0" class="switch-form-item">
+                <el-switch v-model="configForm.siteStatus" active-value="1" inactive-value="0" />
               </el-form-item>
             </div>
 
@@ -218,12 +308,12 @@
               <div class="switch-label-group">
                 <span class="switch-title">
                   <el-icon style="vertical-align: middle; margin-right: 4px; color: var(--el-color-success)"><ChatDotSquare /></el-icon>
-                  前台在线聊天框 (Live Chat)
+                  前台在线聊天框
                 </span>
                 <span class="switch-desc">控制前台右下角在线客服/实时聊天室组件的显示</span>
               </div>
-              <el-form-item prop="showChatWidget" label-width="0">
-                <el-switch v-model="configForm.showChatWidget" active-value='1' inactive-value='0' />
+              <el-form-item prop="showChatWidget" label-width="0" class="switch-form-item">
+                <el-switch v-model="configForm.showChatWidget" active-value="1" inactive-value="0" />
               </el-form-item>
             </div>
 
@@ -231,10 +321,10 @@
 
             <div class="switch-item">
               <div class="switch-label-group">
-                <span class="switch-title">评论先审后发 (Audit Switch)</span>
+                <span class="switch-title">评论先审后发</span>
                 <span class="switch-desc">开启后用户评论需在后台人工审核后才会公开在前台显示</span>
               </div>
-              <el-form-item prop="isAuditComment" label-width="0">
+              <el-form-item prop="isAuditComment" label-width="0" class="switch-form-item">
                 <el-switch v-model="configForm.isAuditComment" active-value="1" inactive-value="0" />
               </el-form-item>
             </div>
@@ -243,10 +333,10 @@
 
             <div class="switch-item">
               <div class="switch-label-group">
-                <span class="switch-title">文章赞赏功能 (Reward Function)</span>
+                <span class="switch-title">文章赞赏功能</span>
                 <span class="switch-desc">控制前台文章详情页末尾“打赏/赞赏”按钮的显示</span>
               </div>
-              <el-form-item prop="enableReward" label-width="0">
+              <el-form-item prop="enableReward" label-width="0" class="switch-form-item">
                 <el-switch v-model="configForm.enableReward" active-value="1" inactive-value="0" />
               </el-form-item>
             </div>
@@ -258,39 +348,63 @@
                 <span class="switch-title">新用户注册开关</span>
                 <span class="switch-desc">关闭后前台将隐藏注册入口，仅允许后台人工开户</span>
               </div>
-              <el-form-item prop="allowRegister" label-width="0">
+              <el-form-item prop="allowRegister" label-width="0" class="switch-form-item">
                 <el-switch v-model="configForm.allowRegister" active-value="1" inactive-value="0" />
               </el-form-item>
             </div>
 
             <el-divider style="margin: 14px 0;" />
 
-            <el-form-item label="全局技术支持邮箱" prop="adminEmail">
-              <el-input v-model="configForm.adminEmail" placeholder="如：sys-support@geek.com" />
+            <el-form-item label="全局技术支持邮箱" prop="adminEmail" style="margin-bottom: 0;">
+              <el-input v-model="configForm.adminEmail" placeholder="如：admin@example.com" />
             </el-form-item>
           </el-card>
         </el-col>
       </el-row>
     </el-form>
+
+    <!-- 云端 OSS 素材库选择器 -->
+    <OssImagePicker
+      v-model="imagePickerVisible"
+      :title="imagePickerMode === 'logo' ? '从素材库选择站点图标' : '从素材库选择首页背景图'"
+      @select="handleImagePicked"
+    />
   </div>
 </template>
 
 <script setup>
-import {onMounted, reactive, ref} from 'vue'
-import {ElMessage, ElMessageBox} from 'element-plus'
-import {ChatDotSquare, Check, Monitor, Notification, Picture, Refresh, Search, Setting} from '@element-plus/icons-vue'
-import {getConfig, saveConfig} from "@/api/system.js";
-import { uploadToOSS } from '@/utils/oss'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  ChatDotSquare,
+  Check,
+  Monitor,
+  Notification,
+  Picture,
+  Refresh,
+  Search,
+  Setting,
+  TopRight,
+  Upload
+} from '@element-plus/icons-vue'
+import { getConfig, saveConfig } from '@/api/system.js'
+import { getAbsoluteUrl, uploadToOSS } from '@/utils/oss'
+import OssImagePicker from '@/components/OssImagePicker.vue'
 
 const configFormRef = ref(null)
 const loading = ref(false)
 const submitLoading = ref(false)
-
-// 🎯 独立控制图片上传时的局部 Loading
 const logoUploading = ref(false)
 const bannerUploading = ref(false)
 
-let configForm = reactive({
+const imagePickerVisible = ref(false)
+const imagePickerMode = ref('logo') // 'logo' | 'banner'
+
+const ALLOWED_LOGO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon']
+const ALLOWED_BANNER_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+
+const configForm = reactive({
   siteName: '',
   siteDomain: '',
   icpRecord: '',
@@ -301,16 +415,27 @@ let configForm = reactive({
   seoDescription: '',
   siteLogo: '',
   homeBackgroundImage: '',
-  enableNotice: "1",
+  enableNotice: '1',
   noticeContent: '',
-  siteStatus: "1",
-  showChatWidget: "1",
-  commentNeedCheck: "1",
-  enableReward: "1",
-  allowRegister: "1",
-  isAuditComment:"1",
+  siteStatus: '1',
+  showChatWidget: '1',
+  enableReward: '1',
+  allowRegister: '1',
+  isAuditComment: '1',
   adminEmail: ''
 })
+
+// 初始快照：用于精准识别未保存修改与快速重置
+const initialSnapshot = ref('')
+
+const serializeConfig = () => JSON.stringify(configForm)
+
+const hasUnsavedChanges = computed(() => {
+  return !!initialSnapshot.value && serializeConfig() !== initialSnapshot.value
+})
+
+const logoPreviewUrl = computed(() => getAbsoluteUrl(configForm.siteLogo))
+const bannerPreviewUrl = computed(() => getAbsoluteUrl(configForm.homeBackgroundImage))
 
 const configRules = reactive({
   siteName: [{ required: true, message: '站点名称不能为空', trigger: 'blur' }],
@@ -321,31 +446,67 @@ const configRules = reactive({
   adminEmail: [{ type: 'email', message: '请输入正确的电子邮箱格式', trigger: 'blur' }]
 })
 
-// 🎯 处理 LOGO 上传与回显
+const validateImage = (file, allowedTypes, maxSizeMB) => {
+  if (file.type && !allowedTypes.includes(file.type)) {
+    ElMessage.warning('图片格式不支持，请重新选择')
+    return false
+  }
+  if (file.size / 1024 / 1024 > maxSizeMB) {
+    ElMessage.warning(`图片大小不能超过 ${maxSizeMB}MB`)
+    return false
+  }
+  return true
+}
+
+const openExternalUrl = (url) => {
+  if (!url) return
+  window.open(url, '_blank', 'noopener,noreferrer')
+}
+
+const openImagePicker = (mode) => {
+  imagePickerMode.value = mode
+  imagePickerVisible.value = true
+}
+
+const handleImagePicked = (result) => {
+  const pickedUrl = result?.url || result?.key
+  if (!pickedUrl) return
+  if (imagePickerMode.value === 'logo') {
+    configForm.siteLogo = pickedUrl
+    ElMessage.success('已从素材库选用站点图标')
+  } else {
+    configForm.homeBackgroundImage = pickedUrl
+    ElMessage.success('已从素材库选用首页背景图')
+  }
+}
+
+// 处理站点图标上传与回显
 const handleLogoUpload = async (options) => {
+  if (!validateImage(options.file, ALLOWED_LOGO_TYPES, 2)) return
   logoUploading.value = true
   try {
     const { url: imgUrl } = await uploadToOSS(options.file, 'image')
     if (imgUrl) {
-      configForm.siteLogo = imgUrl // 驱动页面实时回显
-      ElMessage.success('LOGO 签名直传成功')
+      configForm.siteLogo = imgUrl
+      ElMessage.success('站点图标上传成功')
     }
   } catch (error) {
-    console.error('LOGO上传失败:', error)
+    console.error('站点图标上传失败:', error)
     ElMessage.error('获取签名或上传至 OSS 失败')
   } finally {
     logoUploading.value = false
   }
 }
 
-// 🎯 处理主页背景大图上传与回显
+// 处理主页背景大图上传与回显
 const handleBannerUpload = async (options) => {
+  if (!validateImage(options.file, ALLOWED_BANNER_TYPES, 5)) return
   bannerUploading.value = true
   try {
     const { url: imgUrl } = await uploadToOSS(options.file, 'image')
     if (imgUrl) {
-      configForm.homeBackgroundImage = imgUrl // 驱动页面实时回显
-      ElMessage.success('主页背景图签名直传成功')
+      configForm.homeBackgroundImage = imgUrl
+      ElMessage.success('首页背景图上传成功')
     }
   } catch (error) {
     console.error('背景图上传失败:', error)
@@ -364,57 +525,116 @@ const fetchSiteConfig = async () => {
     if (res) {
       Object.assign(configForm, res)
     }
-      // 数据清洗避免后端类型不匹配带来的表单未激活问题
-    //   const booleanKeys = ['enableNotice', 'showChatWidget', 'commentNeedCheck', 'enableReward', 'allowRegister']
-    //   booleanKeys.forEach(key => {
-    //     if (res[key] !== undefined) {
-    //       configForm[key] = res[key] === 'true' || res[key] === true || res[key] === 1
-    //     }
-    //   })
-    // }
-    loading.value = false
+    initialSnapshot.value = serializeConfig()
   } catch (error) {
-    console.error(error)
+    console.error('获取站点配置失败:', error)
+  } finally {
     loading.value = false
   }
 }
 
 const submitConfigForm = () => {
-  if (!configFormRef.value) return
+  if (!configFormRef.value || submitLoading.value) return
   configFormRef.value.validate(async (valid) => {
-    if (valid) {
-      if (configForm.siteStatus === "0") {
-        try {
-          await ElMessageBox.confirm(
-              `警告：确定要执行「关闭全局网站」操作吗？<br/><br/>
-            <span style="color: #ff2a6d; font-weight: bold;">
-              [高危影响]：关闭站点后，外部公开门户将立刻切断用户访问，并全面展示系统维护提示！
-            </span>`,
-              '站点生产运行安全警告',
-              { confirmButtonText: '确定关闭站点', cancelButtonText: '取消', type: 'warning', dangerouslyUseHTMLString: true }
-          )
-        } catch { return }
-      }
+    if (!valid) return
 
-      submitLoading.value = true
+    if (configForm.siteStatus === '0') {
       try {
-        await saveConfig(configForm)
-        ElMessage.success("全局参数保存成功")
-        submitLoading.value = false
-      } catch (error) {
-        submitLoading.value = false
+        await ElMessageBox.confirm(
+          `警告：确定要执行「关闭全局网站」操作吗？<br/><br/>
+          <span style="color: var(--el-color-danger); font-weight: bold;">
+            [高危影响]：关闭站点后，外部公开门户将立刻切断用户访问，并全面展示系统维护提示！
+          </span>`,
+          '站点生产运行安全警告',
+          {
+            confirmButtonText: '确定关闭站点',
+            cancelButtonText: '取消',
+            type: 'warning',
+            dangerouslyUseHTMLString: true
+          }
+        )
+      } catch {
+        return
       }
+    }
+
+    submitLoading.value = true
+    try {
+      await saveConfig(configForm)
+      initialSnapshot.value = serializeConfig()
+      ElMessage.success('全局参数保存成功')
+    } catch (error) {
+      console.error('保存站点配置失败:', error)
+    } finally {
+      submitLoading.value = false
     }
   })
 }
 
 const resetConfigForm = () => {
-  ElMessageBox.confirm('确定要放弃当前对表单做出的所有修改吗？', '重置确认', {
-    confirmButtonText: '确定重置', cancelButtonText: '取消', type: 'info'
-  }).then(() => { fetchSiteConfig() }).catch(() => {})
+  if (!hasUnsavedChanges.value) {
+    ElMessage.info('当前配置未发生修改')
+    return
+  }
+  ElMessageBox.confirm('确定要放弃当前对表单做出的所有未保存修改吗？', '重置确认', {
+    confirmButtonText: '确定重置',
+    cancelButtonText: '取消',
+    type: 'info'
+  }).then(() => {
+    if (initialSnapshot.value) {
+      Object.assign(configForm, JSON.parse(initialSnapshot.value))
+      configFormRef.value?.clearValidate()
+      ElMessage.success('已恢复至上次保存的配置')
+    } else {
+      fetchSiteConfig()
+    }
+  }).catch(() => {})
 }
 
-onMounted(() => { fetchSiteConfig() })
+// 离开页面防丢失与 Ctrl+S 快捷键保存
+const handleBeforeUnload = (e) => {
+  if (!hasUnsavedChanges.value) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+
+const handleKeyDown = (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault()
+    if (!loading.value && !submitLoading.value) {
+      submitConfigForm()
+    }
+  }
+}
+
+onBeforeRouteLeave(async () => {
+  if (!hasUnsavedChanges.value) return true
+  try {
+    await ElMessageBox.confirm(
+      '站点配置还有未保存的修改，确定要离开当前页面吗？',
+      '离开确认',
+      {
+        confirmButtonText: '确定离开',
+        cancelButtonText: '继续编辑',
+        type: 'warning'
+      }
+    )
+    return true
+  } catch {
+    return false
+  }
+})
+
+onMounted(() => {
+  window.addEventListener('beforeunload', handleBeforeUnload)
+  window.addEventListener('keydown', handleKeyDown)
+  fetchSiteConfig()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+  window.removeEventListener('keydown', handleKeyDown)
+})
 </script>
 
 <style scoped>
@@ -422,29 +642,54 @@ onMounted(() => { fetchSiteConfig() })
   padding: 5px;
 }
 
-.control-card, .config-card {
-  border-radius: 8px;
+.control-card,
+.config-card {
+  border-radius: 10px;
   border: 1px solid var(--el-border-color-light);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.015);
+  box-shadow: 0 4px 12px rgba(28, 25, 23, 0.02);
+}
+
+/* 顶部操作栏吸顶，长页面修改后随时可保存 */
+.sticky-toolbar-card {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  backdrop-filter: blur(8px);
 }
 
 .control-toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 16px;
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
 }
 
 .config-title {
-  margin: 0 0 4px 0;
-  font-size: 16px;
+  margin: 0;
+  font-family: var(--ed-serif-font);
+  font-size: 18px;
   color: var(--el-text-color-primary);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .config-subtitle {
   margin: 0;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--el-text-color-secondary);
+}
+
+.right-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .card-header-title {
@@ -470,32 +715,26 @@ onMounted(() => { fetchSiteConfig() })
 .save-btn {
   border-radius: 6px;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.15);
+  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.15);
   transition: all 0.2s;
 }
 
 .save-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(64, 158, 255, 0.3);
-}
-
-.code-text {
-  font-family: monospace;
-  font-size: 12px;
-  background-color: var(--el-fill-color-light);
-  padding: 0 6px;
-  color: var(--el-color-primary-dark-2);
-}
-
-.select-all {
-  user-select: all;
+  box-shadow: 0 6px 16px rgba(180, 83, 9, 0.28);
 }
 
 .switch-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 14px;
   padding: 4px 0;
+}
+
+.switch-form-item {
+  margin-bottom: 0 !important;
+  flex-shrink: 0;
 }
 
 .switch-label-group {
@@ -513,19 +752,32 @@ onMounted(() => { fetchSiteConfig() })
 }
 
 .switch-desc {
-  font-size: 11.5px;
-  color: var(--el-text-color-placeholder);
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .media-uploader-wrapper {
   width: 100%;
 }
 
-/* 🎯 LOGO 的小预览框样式 */
+.media-action-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.media-hint {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--el-text-color-placeholder);
+  line-height: 1.4;
+}
+
 .preview-logo-box {
-  width: 80px;
-  height: 80px;
-  border-radius: 6px;
+  width: 84px;
+  height: 84px;
+  border-radius: 8px;
   overflow: hidden;
   margin-bottom: 10px;
   border: 1px solid var(--el-border-color-lighter);
@@ -535,32 +787,21 @@ onMounted(() => { fetchSiteConfig() })
   justify-content: center;
 }
 
-.preview-logo-box img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-}
-
-/* 🎯 封面大图预览区样式 */
 .preview-banner-box {
   width: 100%;
-  height: 120px;
-  border-radius: 6px;
+  height: 126px;
+  border-radius: 8px;
   overflow: hidden;
   margin-bottom: 10px;
   border: 1px solid var(--el-border-color-lighter);
   background-color: var(--el-fill-color-light);
 }
 
-.preview-banner-box img {
+.preview-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  transition: all 0.3s;
-}
-
-.preview-banner-box img:hover {
-  transform: scale(1.02);
+  display: block;
+  cursor: zoom-in;
 }
 
 :deep(.el-form-item__label) {
@@ -573,6 +814,9 @@ onMounted(() => { fetchSiteConfig() })
   .site-config-container {
     padding: 0;
   }
+  .sticky-toolbar-card {
+    position: static;
+  }
   .control-toolbar {
     flex-direction: column;
     align-items: flex-start;
@@ -580,8 +824,6 @@ onMounted(() => { fetchSiteConfig() })
   }
   .control-toolbar .right-btn-group {
     width: 100%;
-    display: flex;
-    gap: 8px;
   }
   .control-toolbar .right-btn-group .el-button {
     flex: 1;

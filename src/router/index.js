@@ -2,6 +2,9 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '@/store/app'
 import { useUserStore } from '@/store/user'
+import { useTabsStore } from '@/store/tabs'
+import { useTodoStore } from '@/store/todo'
+import { startProgress, doneProgress } from '@/utils/progress'
 
 // 1. 静态路由：所有人（包括未登录）都可以直接访问的基础页面
 const constantRoutes = [
@@ -53,6 +56,8 @@ export function resetDynamicRoutes() {
     defaultHomePath = ''
     try {
         useAppStore().clearSystemState()
+        useTabsStore().resetTabs()
+        useTodoStore().resetTodo()
     } catch {
         // Pinia 尚未初始化时安全忽略
     }
@@ -108,6 +113,7 @@ function addDynamicRoutes(menuList) {
 // ================= 路由全局守卫 (拦截器) =================
 
 router.beforeEach(async (to, from, next) => {
+    startProgress()
     const token = localStorage.getItem('blog_token')
 
     if (to.meta.title) {
@@ -175,6 +181,14 @@ router.beforeEach(async (to, from, next) => {
             })
         }
     }
+})
+
+router.afterEach(() => {
+    doneProgress()
+})
+
+router.onError(() => {
+    doneProgress()
 })
 
 export default router

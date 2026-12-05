@@ -1,0 +1,320 @@
+/* ============================================================
+ * 温暖编辑出版风（Notion / Medium 风格）全站双主题配色系统
+ * 覆盖 Element Plus 默认冷灰/冷蓝 Token，自动联动 html.dark 切换
+ * ============================================================ */
+
+:root {
+  /* 1. 纸感浅色表面与背景 */
+  --el-bg-color: #ffffff;
+  --el-bg-color-page: #faf8f5;
+  --el-bg-color-overlay: #ffffff;
+
+  /* 2. 暖亚麻填充色阶 */
+  --el-fill-color: #ede7dc;
+  --el-fill-color-light: #f3efe8;
+  --el-fill-color-lighter: #f7f4ee;
+  --el-fill-color-extra-light: #fbf9f6;
+  --el-fill-color-dark: #e5ded2;
+  --el-fill-color-darker: #dad2c4;
+  --el-fill-color-blank: #ffffff;
+
+  /* 3. 温润细线边框 */
+  --el-border-color: #e2dbd0;
+  --el-border-color-light: #e9e3d9;
+  --el-border-color-lighter: #f0ebe2;
+  --el-border-color-extra-light: #f5f1ea;
+  --el-border-color-dark: #d4ccc0;
+  --el-border-color-darker: #c2b8a8;
+
+  /* 4. 暖炭墨文字色阶 */
+  --el-text-color-primary: #1c1917;
+  --el-text-color-regular: #44403c;
+  --el-text-color-secondary: #78716c;
+  --el-text-color-placeholder: #a8a29e;
+  --el-text-color-disabled: #c7c1b9;
+
+  /* 5. 主色调：暖赭石琥珀（替代默认冷蓝 #409eff） */
+  --el-color-primary: #b45309;
+  --el-color-primary-light-3: #cb7b3e;
+  --el-color-primary-light-5: #dba072;
+  --el-color-primary-light-7: #ebc6a9;
+  --el-color-primary-light-8: #f2d9c5;
+  --el-color-primary-light-9: #f9ece1;
+  --el-color-primary-dark-2: #92400e;
+
+  /* 6. 柔和阴影与圆角微调 */
+  --el-box-shadow-light: 0 8px 28px -12px rgba(28, 25, 23, 0.08), 0 2px 6px rgba(28, 25, 23, 0.03);
+  --el-mask-color: rgba(250, 248, 245, 0.78);
+
+  /* 编辑出版风专用语义 Token（供登录页、404、卡片等复用） */
+  --ed-aside-bg: #f3efe8;
+  --ed-input-bg: #fcfbf9;
+  --ed-btn-ink-bg: #1c1917;
+  --ed-btn-ink-text: #faf8f5;
+  --ed-btn-ink-hover: #2e2a27;
+  --ed-accent-soft: rgba(180, 83, 9, 0.09);
+  --ed-grid-dot: rgba(28, 25, 23, 0.065);
+  --ed-card-shadow: 0 12px 36px -14px rgba(28, 25, 23, 0.08), 0 2px 6px rgba(28, 25, 23, 0.03);
+  --ed-overlay-bg: rgba(28, 25, 23, 0.36);
+  --ed-serif-font: 'Songti SC', 'STSong', 'Noto Serif SC', 'Source Han Serif SC', Georgia, 'Times New Roman', serif;
+}
+
+html.dark {
+  /* 1. 暖炭灰暗夜表面与背景 */
+  --el-bg-color: #1d1b18;
+  --el-bg-color-page: #151412;
+  --el-bg-color-overlay: #1d1b18;
+
+  /* 2. 暗夜炭灰填充色阶 */
+  --el-fill-color: #2c2823;
+  --el-fill-color-light: #24211d;
+  --el-fill-color-lighter: #201e1a;
+  --el-fill-color-extra-light: #1a1815;
+  --el-fill-color-dark: #35302a;
+  --el-fill-color-darker: #403a32;
+  --el-fill-color-blank: #1d1b18;
+
+  /* 3. 暗夜细线边框 */
+  --el-border-color: #36322c;
+  --el-border-color-light: #2d2a25;
+  --el-border-color-lighter: #25221e;
+  --el-border-color-extra-light: #201d19;
+  --el-border-color-dark: #474139;
+  --el-border-color-darker: #575046;
+
+  /* 4. 羊皮纸白文字色阶 */
+  --el-text-color-primary: #f4f1ea;
+  --el-text-color-regular: #d6d0c6;
+  --el-text-color-secondary: #9c958b;
+  --el-text-color-placeholder: #6e685f;
+  --el-text-color-disabled: #555049;
+
+  /* 5. 暗夜主色调：暖琥珀金 */
+  --el-color-primary: #d97706;
+  --el-color-primary-light-3: #b5650c;
+  --el-color-primary-light-5: #8a4f0f;
+  --el-color-primary-light-7: #5e3812;
+  --el-color-primary-light-8: #472c13;
+  --el-color-primary-light-9: #312113;
+  --el-color-primary-dark-2: #e68c24;
+
+  --el-box-shadow-light: 0 14px 36px -14px rgba(0, 0, 0, 0.55);
+  --el-mask-color: rgba(21, 20, 18, 0.78);
+
+  --ed-aside-bg: #191714;
+  --ed-input-bg: #161513;
+  --ed-btn-ink-bg: #f4f1ea;
+  --ed-btn-ink-text: #151412;
+  --ed-btn-ink-hover: #e5e0d5;
+  --ed-accent-soft: rgba(217, 119, 6, 0.16);
+  --ed-grid-dot: rgba(244, 241, 234, 0.06);
+  --ed-card-shadow: 0 20px 50px -16px rgba(0, 0, 0, 0.55);
+  --ed-overlay-bg: rgba(12, 11, 10, 0.62);
+}
+
+/* ================== 全站细节质感微调 ================== */
+body {
+  background-color: var(--el-bg-color-page);
+  color: var(--el-text-color-primary);
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* 卡片保持出版级细边框与温和圆角 */
+.el-card {
+  border-color: var(--el-border-color-light);
+  background-color: var(--el-bg-color-overlay);
+}
+
+/* 表格表头采用温润浅亚麻/暖炭灰底 */
+.el-table th.el-table__cell {
+  background-color: var(--el-fill-color-light) !important;
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+}
+
+/* 菜单选中态采用出版风暖赭石淡底高亮 */
+.el-menu-item.is-active {
+  background-color: var(--el-color-primary-light-9) !important;
+  font-weight: 600;
+}
+
+/* 滚动条柔和化 */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--el-border-color-dark);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--el-text-color-placeholder);
+}
+
+::-webkit-scrollbar-track {
+  background-color: transparent;
+}
+
+/* ================== 弹窗 / 抽屉 / 确认框 / 浮层编辑出版风 ================== */
+
+/* 1. 柔和暖炭遮罩层 */
+body .el-overlay {
+  background-color: var(--ed-overlay-bg);
+  backdrop-filter: blur(3px);
+}
+
+/* 2. 标准 Dialog 弹窗 */
+body .el-dialog {
+  background-color: var(--el-bg-color-overlay);
+  border: 1px solid var(--el-border-color);
+  border-radius: 16px;
+  box-shadow: var(--ed-card-shadow);
+  padding: 0;
+  overflow: hidden;
+}
+
+body .el-dialog .el-dialog__header {
+  padding: 18px 24px 15px;
+  margin-right: 0;
+  background-color: var(--ed-aside-bg);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+body .el-dialog .el-dialog__title {
+  font-family: var(--ed-serif-font);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: var(--el-text-color-primary);
+}
+
+body .el-dialog .el-dialog__headerbtn {
+  top: 14px;
+  right: 16px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+body .el-dialog .el-dialog__headerbtn:hover {
+  background-color: var(--el-fill-color);
+}
+
+body .el-dialog .el-dialog__headerbtn:hover .el-dialog__close {
+  color: var(--el-color-primary);
+}
+
+body .el-dialog .el-dialog__body {
+  padding: 22px 24px;
+  color: var(--el-text-color-regular);
+}
+
+body .el-dialog .el-dialog__footer {
+  padding: 14px 24px 18px;
+  background-color: var(--el-fill-color-extra-light);
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+/* 3. ElMessageBox 确认弹窗 */
+body .el-message-box {
+  background-color: var(--el-bg-color-overlay);
+  border: 1px solid var(--el-border-color);
+  border-radius: 16px;
+  box-shadow: var(--ed-card-shadow);
+  padding: 22px 24px 20px;
+}
+
+body .el-message-box .el-message-box__title {
+  font-family: var(--ed-serif-font);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--el-text-color-primary);
+}
+
+body .el-message-box .el-message-box__content {
+  padding: 14px 0 18px;
+  color: var(--el-text-color-regular);
+  line-height: 1.7;
+}
+
+body .el-message-box .el-message-box__btns {
+  padding-top: 4px;
+  gap: 8px;
+}
+
+/* 4. ElDrawer 侧边抽屉 */
+body .el-drawer {
+  background-color: var(--el-bg-color-overlay);
+  border-left: 1px solid var(--el-border-color);
+  box-shadow: var(--ed-card-shadow);
+}
+
+body .el-drawer .el-drawer__header {
+  margin-bottom: 0;
+  padding: 18px 24px;
+  background-color: var(--ed-aside-bg);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  color: var(--el-text-color-primary);
+}
+
+body .el-drawer .el-drawer__title {
+  font-family: var(--ed-serif-font);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--el-text-color-primary);
+}
+
+body .el-drawer:not(.mobile-nav-drawer) .el-drawer__body {
+  padding: 20px 24px;
+}
+
+body .el-drawer .el-drawer__footer {
+  padding: 14px 24px;
+  background-color: var(--el-fill-color-extra-light);
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+/* 5. Popover / Dropdown / Select 浮层与 Message 提示 */
+body .el-popover.el-popper,
+body .el-dropdown__popper.el-popper,
+body .el-select__popper.el-popper {
+  background-color: var(--el-bg-color-overlay);
+  border: 1px solid var(--el-border-color);
+  border-radius: 12px;
+  box-shadow: var(--el-box-shadow-light);
+}
+
+body .el-message {
+  border-radius: 10px;
+  box-shadow: var(--el-box-shadow-light);
+}
+
+/* ================== 顶部暖赭石路由加载进度条 ================== */
+#ed-top-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 2.5px;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(90deg, var(--el-color-primary-light-3), var(--el-color-primary), var(--el-color-primary-dark-2));
+  box-shadow: 0 0 8px var(--ed-accent-soft);
+  transition: width 0.22s ease, opacity 0.24s ease;
+}
+
+#ed-top-progress.is-active {
+  opacity: 1;
+}
+
+#ed-top-progress.is-done {
+  opacity: 0;
+}

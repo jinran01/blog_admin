@@ -66,7 +66,7 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="登录账号 (Username)" prop="username" min-width="150" />
+        <el-table-column label="登录账号" prop="username" min-width="150" />
 
         <el-table-column label="用户昵称" prop="nickname" min-width="150" />
 
@@ -183,7 +183,7 @@
         <el-row :gutter="15">
           <!-- 账号 -->
           <el-col :xs="24" :sm="12">
-            <el-form-item label="登录账号 (Username)" prop="username" :required="userForm.id === null">
+            <el-form-item label="登录账号" prop="username" :required="userForm.id === null">
               <el-input
                   v-model="userForm.username"
                   placeholder="请输入登录账号"
@@ -615,13 +615,13 @@ onMounted(async () => {
 .publish-btn {
   border-radius: 6px;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.15);
+  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.15);
   transition: all 0.2s;
 }
 
 .publish-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(64, 158, 255, 0.3);
+  box-shadow: 0 6px 16px rgba(180, 83, 9, 0.28);
 }
 
 /* 角色标签美化 */

@@ -60,9 +60,8 @@ export function getArticleListAPI(param) {
     })
 }
 /**
- * 根据文章 ID 删除文章
+ * 单篇移入回收站（逻辑软删除，可恢复）
  * @param {Number} id 文章ID
- * @returns
  */
 export function deleteArticleAPI(id) {
     return request({
@@ -72,12 +71,58 @@ export function deleteArticleAPI(id) {
 }
 
 /**
- * 批量删除文章
+ * 批量移入回收站（逻辑软删除，可恢复）
  * @param {Array<Number>} ids 文章 ID 数组
  */
 export function batchDeleteArticlesAPI(ids) {
     return request({
         url: '/article/delete/batch',
+        method: 'delete',
+        data: ids
+    })
+}
+
+/**
+ * 单篇从回收站恢复（原已发布文章会自动重建 ES 索引）
+ * @param {Number} id 文章ID
+ */
+export function restoreArticleAPI(id) {
+    return request({
+        url: `/article/restore/${id}`,
+        method: 'put'
+    })
+}
+
+/**
+ * 批量从回收站恢复
+ * @param {Array<Number>} ids 文章 ID 数组
+ */
+export function batchRestoreArticlesAPI(ids) {
+    return request({
+        url: '/article/restore/batch',
+        method: 'put',
+        data: ids
+    })
+}
+
+/**
+ * 单篇彻底清除（物理删除，不可逆，仅限回收站中的文章）
+ * @param {Number} id 文章ID
+ */
+export function purgeArticleAPI(id) {
+    return request({
+        url: `/article/purge/${id}`,
+        method: 'delete'
+    })
+}
+
+/**
+ * 批量彻底清除（物理删除，不可逆）
+ * @param {Array<Number>} ids 文章 ID 数组
+ */
+export function batchPurgeArticlesAPI(ids) {
+    return request({
+        url: '/article/purge/batch',
         method: 'delete',
         data: ids
     })

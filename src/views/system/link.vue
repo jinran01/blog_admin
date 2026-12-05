@@ -30,7 +30,7 @@
       </div>
 
       <el-table :data="linkList" v-loading="loading" border stripe>
-        <el-table-column label="Logo" width="80" align="center">
+        <el-table-column label="图标" width="80" align="center">
           <template #default="scope">
             <el-avatar :size="40" :src="scope.row.linkAvatar" icon="UserFilled" />
           </template>
@@ -110,11 +110,15 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, watch, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {deleteLinkAPI, getLinkPageAPI, updateLinkAPI} from "@/api/friendLink.js";
 import { useDevice } from '@/composables/useDevice'
+import { useTodoStore } from '@/store/todo'
 
+const route = useRoute()
+const todoStore = useTodoStore()
 const { isMobile } = useDevice()
 
 // 状态映射表
@@ -223,6 +227,7 @@ const submitForm = async () => {
     ElMessage.success('操作成功！')
     dialog.visible = false
     await getList()
+    todoStore.fetchTodoSummary()
   } catch (err) {
     ElMessage.error('操作失败')
   } finally {
@@ -240,10 +245,33 @@ const handleDelete = (row) => {
     await deleteLinkAPI(row.id)
     ElMessage.success("操作成功")
     await getList()
+    todoStore.fetchTodoSummary()
   }).catch(() => {})
 }
 
+const syncStatusFromQuery = () => {
+  if (route.query.status !== undefined && route.query.status !== '') {
+    const parsed = Number(route.query.status)
+    if (!Number.isNaN(parsed)) {
+      queryParams.status = parsed
+      queryParams.current = 1
+      return true
+    }
+  }
+  return false
+}
+
+watch(
+  () => route.query.status,
+  () => {
+    if (syncStatusFromQuery()) {
+      getList()
+    }
+  }
+)
+
 onMounted(() => {
+  syncStatusFromQuery()
   getList()
 })
 </script>

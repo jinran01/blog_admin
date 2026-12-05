@@ -92,8 +92,8 @@
       <!-- 分页控制栏 -->
       <div class="pagination-container">
         <el-pagination
-            v-model:current-page="queryParams.pageNum"
-            v-model:page-size="queryParams.pageSize"
+            v-model:current-page="queryParams.current"
+            v-model:page-size="queryParams.size"
             :page-sizes="[10, 20, 50, 100]"
             layout="total, sizes, prev, pager, next, jumper"
             :total="total"
@@ -123,14 +123,14 @@
           <el-input v-model="roleForm.roleName" placeholder="如：首席架构师、运营主编" maxlength="50" />
         </el-form-item>
 
-        <el-form-item label="角色标识 (Role Code)" prop="roleCode" required>
+        <el-form-item label="角色标识" prop="roleCode" required>
           <el-input
               v-model="roleForm.roleCode"
               placeholder="英文小写标识，如：admin, editor"
               :disabled="roleForm.id !== null"
               maxlength="30"
           />
-          <p class="form-item-hint">系统内部路由及按钮鉴权唯一 Key，创建后不支持修改。</p>
+          <p class="form-item-hint">系统内部路由及按钮鉴权唯一标识，创建后不支持修改。</p>
         </el-form-item>
 
         <el-form-item label="角色描述" prop="description">
@@ -291,8 +291,8 @@ const permissionTreeData = ref([])
 
 // 查询检索条件
 const queryParams = reactive({
-  pageNum: 1,
-  pageSize: 10,
+  current: 1,
+  size: 10,
   roleName: '',
   roleCode: ''
 })
@@ -375,7 +375,7 @@ const handleTreeExpand = (treeRef, expanded) => {
 }
 
 const handleQuery = () => {
-  queryParams.pageNum = 1
+  queryParams.current = 1
   fetchRoleList()
 }
 
@@ -383,17 +383,18 @@ const resetQuery = () => {
   if (queryFormRef.value) {
     queryFormRef.value.resetFields()
   }
-  queryParams.pageNum = 1
+  queryParams.current = 1
   fetchRoleList()
 }
 
 const handleSizeChange = (val) => {
-  queryParams.pageSize = val
+  queryParams.size = val
+  queryParams.current = 1
   fetchRoleList()
 }
 
 const handleCurrentChange = (val) => {
-  queryParams.pageNum = val
+  queryParams.current = val
   fetchRoleList()
 }
 
@@ -542,7 +543,7 @@ const handleDeleteRole = (row) => {
   ElMessageBox.confirm(
       h('div', null, [
         h('p', { style: 'margin: 0 0 10px 0;' }, `警告：确定要永久删除角色「${row.roleName}」吗？`),
-        h('p', { style: 'margin: 0; color: #ff2a6d; font-weight: bold;' }, '[高危影响]：删除角色属于物理操作，删除后对应名下已绑定该角色的所有用户账号将自动失去全部路由导航与后端接口调用的权限！')
+        h('p', { style: 'margin: 0; color: var(--el-color-danger); font-weight: bold;' }, '[高危影响]：删除角色属于物理操作，删除后对应名下已绑定该角色的所有用户账号将自动失去全部路由导航与后端接口调用的权限！')
       ]),
       '系统角色安全警告',
       {
@@ -554,8 +555,8 @@ const handleDeleteRole = (row) => {
     try {
       await deleteRoleAPI(row.id)
       ElMessage.success('角色已成功移除')
-      if (roleList.value.length === 1 && queryParams.pageNum > 1) {
-        queryParams.pageNum--
+      if (roleList.value.length === 1 && queryParams.current > 1) {
+        queryParams.current--
       }
       fetchRoleList()
     } catch (error) {
@@ -608,13 +609,13 @@ onMounted(() => {
 .publish-btn {
   border-radius: 6px;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.15);
+  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.15);
   transition: all 0.2s;
 }
 
 .publish-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(64, 158, 255, 0.3);
+  box-shadow: 0 6px 16px rgba(180, 83, 9, 0.28);
 }
 
 /* 科技感代码文本 */

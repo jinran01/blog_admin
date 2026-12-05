@@ -113,3 +113,27 @@ export function updatePasswordAPI(data) {
     })
 }
 
+/**
+ * 发送换绑/绑定邮箱验证码（6位数字，60s频控，5分钟有效）
+ * @param {String} email 目标新邮箱
+ */
+export function sendEmailCodeAPI(email) {
+    return request({
+        url: '/sys/user/profile/email/code',
+        method: 'post',
+        data: { email }
+    })
+}
+
+/**
+ * 校验验证码并更新当前用户密保邮箱
+ * @param {Object} data { email, code }
+ */
+export function updateProfileEmailAPI(data) {
+    return request({
+        url: '/sys/user/profile/email',
+        method: 'post',
+        data
+    })
+}
+

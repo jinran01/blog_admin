@@ -40,26 +40,64 @@
 
     <!-- 工具栏与列表数据表格 -->
     <el-card class="table-card" shadow="never" style="margin-top: 15px">
+      <!-- 正常文章 / 回收站视图切换 -->
+      <el-tabs v-model="activeViewTab" class="article-view-tabs" @tab-change="handleViewTabChange">
+        <el-tab-pane label="全部文章" name="normal" />
+        <el-tab-pane label="回收站" name="recycle" />
+      </el-tabs>
+
+      <!-- 回收站提示条 -->
+      <el-alert
+          v-if="isRecycleMode"
+          type="warning"
+          :closable="false"
+          show-icon
+          class="recycle-alert"
+          title="回收站中的文章不会在前台展示，可随时恢复（原已发布文章将自动重建搜索索引）；「彻底清除」为不可逆物理删除。"
+      />
+
       <!-- 顶部操作按钮 -->
       <div class="table-toolbar">
         <div class="left-btn-group">
-          <el-button
-              type="primary"
-              :icon="Plus"
-              @click="handleCreateArticle"
-          >
-            撰写新文章
-          </el-button>
-          <el-button
-              type="danger"
-              plain
-              :icon="Delete"
-              :disabled="selectedIds.length === 0"
-              :loading="batchDeleting"
-              @click="handleBatchDelete"
-          >
-            批量删除{{ selectedIds.length > 0 ? ` (${selectedIds.length})` : '' }}
-          </el-button>
+          <template v-if="!isRecycleMode">
+            <el-button
+                type="primary"
+                :icon="Plus"
+                @click="handleCreateArticle"
+            >
+              撰写新文章
+            </el-button>
+            <el-button
+                type="danger"
+                plain
+                :icon="Delete"
+                :disabled="selectedIds.length === 0"
+                :loading="batchOperating"
+                @click="handleBatchDelete"
+            >
+              批量移入回收站{{ selectedIds.length > 0 ? ` (${selectedIds.length})` : '' }}
+            </el-button>
+          </template>
+          <template v-else>
+            <el-button
+                type="success"
+                :icon="RefreshLeft"
+                :disabled="selectedIds.length === 0"
+                :loading="batchOperating"
+                @click="handleBatchRestore"
+            >
+              批量恢复{{ selectedIds.length > 0 ? ` (${selectedIds.length})` : '' }}
+            </el-button>
+            <el-button
+                type="danger"
+                :icon="Delete"
+                :disabled="selectedIds.length === 0"
+                :loading="batchOperating"
+                @click="handleBatchPurge"
+            >
+              批量彻底清除{{ selectedIds.length > 0 ? ` (${selectedIds.length})` : '' }}
+            </el-button>
+          </template>
         </div>
         <div class="right-btn-group">
           <el-button :icon="Refresh" circle @click="fetchArticleList" />
@@ -68,6 +106,7 @@
 
       <!-- 数据展示表格 -->
       <el-table
+          ref="tableRef"
           v-loading="loading"
           :data="articleList"
           style="width: 100%"
@@ -117,18 +156,23 @@
         <el-table-column label="置顶" prop="isTop" width="90" align="center">
           <template #default="{ row }">
             <el-switch
+                v-if="!isRecycleMode"
                 v-model="row.isTop"
                 :active-value="1"
                 :inactive-value="0"
                 :loading="topLoadingId === row.id"
                 :before-change="() => handleTopChange(row)"
             />
+            <el-tag v-else size="small" :type="row.isTop === 1 ? 'warning' : 'info'" effect="plain">
+              {{ row.isTop === 1 ? '已置顶' : '未置顶' }}
+            </el-tag>
           </template>
         </el-table-column>
 
         <el-table-column label="发布状态" prop="status" width="120" align="center">
           <template #default="{ row }">
             <el-switch
+                v-if="!isRecycleMode"
                 v-model="row.status"
                 :active-value="1"
                 :inactive-value="0"
@@ -138,23 +182,36 @@
                 :loading="statusLoadingId === row.id"
                 :before-change="() => handleStatusChange(row)"
             />
+            <el-tag v-else size="small" :type="row.status === 1 ? 'success' : 'info'" effect="plain">
+              {{ row.status === 1 ? '已发布' : '草稿' }}
+            </el-tag>
           </template>
         </el-table-column>
 
         <el-table-column label="最后修改时间" prop="updateTime" width="170" align="center" />
 
         <!-- 动作操作栏 -->
-        <el-table-column label="操作" width="180" align="center" :fixed="isMobile ? false : 'right'">
+        <el-table-column label="操作" :width="isRecycleMode ? 210 : 200" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="{ row }">
             <el-button type="primary" link :icon="View" @click="handleViewDetail(row)">
               预览
             </el-button>
-            <el-button type="warning" link :icon="Edit" @click="handleEditArticle(row)">
-              编辑
-            </el-button>
-            <el-button type="danger" link :icon="Delete" @click="handleDeleteArticle(row)">
-              删除
-            </el-button>
+            <template v-if="!isRecycleMode">
+              <el-button type="warning" link :icon="Edit" @click="handleEditArticle(row)">
+                编辑
+              </el-button>
+              <el-button type="danger" link :icon="Delete" @click="handleDeleteArticle(row)">
+                移入回收站
+              </el-button>
+            </template>
+            <template v-else>
+              <el-button type="success" link :icon="RefreshLeft" @click="handleRestoreArticle(row)">
+                恢复
+              </el-button>
+              <el-button type="danger" link :icon="Delete" @click="handlePurgeArticle(row)">
+                彻底清除
+              </el-button>
+            </template>
           </template>
         </el-table-column>
       </el-table>
@@ -162,8 +219,8 @@
       <!-- 分页控制栏 -->
       <div class="pagination-container">
         <el-pagination
-            v-model:current-page="queryParams.pageNum"
-            v-model:page-size="queryParams.pageSize"
+            v-model:current-page="queryParams.current"
+            v-model:page-size="queryParams.size"
             :page-sizes="[10, 20, 50, 100]"
             layout="total, sizes, prev, pager, next, jumper"
             :total="total"
@@ -194,13 +251,22 @@
               导出 .md
             </el-button>
             <el-button
-                v-if="activeArticle.id"
+                v-if="activeArticle.id && !isRecycleMode"
                 type="primary"
                 size="small"
                 :icon="Edit"
                 @click="handleEditFromPreview"
             >
               编辑此文章
+            </el-button>
+            <el-button
+                v-if="activeArticle.id && isRecycleMode"
+                type="success"
+                size="small"
+                :icon="RefreshLeft"
+                @click="handleRestoreFromPreview"
+            >
+              恢复此文章
             </el-button>
           </div>
         </div>
@@ -232,10 +298,10 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, reactive, watch, onMounted, computed } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Search, Refresh, Plus, Edit, Delete, View, Download } from '@element-plus/icons-vue'
+import { Search, Refresh, RefreshLeft, Plus, Edit, Delete, View, Download } from '@element-plus/icons-vue'
 
 // 🎯 导入 md-editor-v3 的预览专用小巧组件 MdPreview
 import { MdPreview } from 'md-editor-v3'
@@ -247,22 +313,34 @@ import {
   getCategoryListAPI,
   deleteArticleAPI,
   batchDeleteArticlesAPI,
+  restoreArticleAPI,
+  batchRestoreArticlesAPI,
+  purgeArticleAPI,
+  batchPurgeArticlesAPI,
   updateArticleStatusAPI,
   updateArticleTopAPI
 } from '@/api/article'
 import { useDevice } from '@/composables/useDevice'
 import { useAppStore } from '@/store/app'
+import { useTodoStore } from '@/store/todo'
 import { getOssHost, getAbsoluteUrl, transformContentToAbsolute } from '@/utils/oss'
 
 const router = useRouter()
+const route = useRoute()
 const appStore = useAppStore()
+const todoStore = useTodoStore()
 const { isMobile } = useDevice()
 const queryFormRef = ref(null)
+const tableRef = ref(null)
+
+// 视图模式：normal(正常文章 isDeleted=0) | recycle(回收站 isDeleted=1)
+const activeViewTab = ref('normal')
+const isRecycleMode = computed(() => activeViewTab.value === 'recycle')
 
 // 响应式状态控制
 const loading = ref(false)
 const drawerLoading = ref(false)
-const batchDeleting = ref(false)
+const batchOperating = ref(false)
 const statusLoadingId = ref(null)
 const topLoadingId = ref(null)
 const selectedIds = ref([])
@@ -279,11 +357,12 @@ const previewLoaded = ref(false)
 
 // 查询参数封装 (继承自 BasePageParam)
 const queryParams = reactive({
-  pageNum: 1,
-  pageSize: 10,
+  current: 1,
+  size: 10,
   title: '',
   categoryId: null,
-  status: null
+  status: null,
+  isDeleted: 0
 })
 
 // 响应式跟随全局暗黑模式
@@ -309,9 +388,18 @@ const fetchArticleList = async () => {
   }
 }
 
+// 切换正常文章 / 回收站视图
+const handleViewTabChange = (tabName) => {
+  queryParams.isDeleted = tabName === 'recycle' ? 1 : 0
+  queryParams.current = 1
+  selectedIds.value = []
+  tableRef.value?.clearSelection()
+  fetchArticleList()
+}
+
 // 检索查询
 const handleQuery = () => {
-  queryParams.pageNum = 1
+  queryParams.current = 1
   fetchArticleList()
 }
 
@@ -320,19 +408,20 @@ const resetQuery = () => {
   if (queryFormRef.value) {
     queryFormRef.value.resetFields()
   }
-  queryParams.pageNum = 1
+  queryParams.current = 1
   fetchArticleList()
 }
 
 // 每页展现数变化
 const handleSizeChange = (val) => {
-  queryParams.pageSize = val
+  queryParams.size = val
+  queryParams.current = 1
   fetchArticleList()
 }
 
 // 页数变化
 const handleCurrentChange = (val) => {
-  queryParams.pageNum = val
+  queryParams.current = val
   fetchArticleList()
 }
 
@@ -354,6 +443,14 @@ const handleEditFromPreview = () => {
   if (!activeArticle.value?.id) return
   drawerVisible.value = false
   handleEditArticle(activeArticle.value)
+}
+
+// 从预览抽屉直接恢复回收站文章
+const handleRestoreFromPreview = () => {
+  if (!activeArticle.value?.id) return
+  const target = { ...activeArticle.value }
+  drawerVisible.value = false
+  handleRestoreArticle(target)
 }
 
 // 导出当前预览文章为本地 .md 文件
@@ -381,32 +478,92 @@ const handleSelectionChange = (selection) => {
   selectedIds.value = selection.map((item) => item.id)
 }
 
-// 批量删除文章
+// 批量移入回收站（软删除）
 const handleBatchDelete = () => {
   if (selectedIds.value.length === 0) return
   const ids = [...selectedIds.value]
   ElMessageBox.confirm(
-      `确定要永久删除选中的 ${ids.length} 篇文章吗？该操作不可撤销。`,
-      '批量删除确认',
+      `确定要将选中的 ${ids.length} 篇文章移入回收站吗？移入后可在回收站中随时恢复。`,
+      '批量移入回收站确认',
       {
-        confirmButtonText: '确定删除',
+        confirmButtonText: '移入回收站',
         cancelButtonText: '取消',
         type: 'warning'
       }
   ).then(async () => {
-    batchDeleting.value = true
+    batchOperating.value = true
     try {
       await batchDeleteArticlesAPI(ids)
-      ElMessage.success(`已成功删除 ${ids.length} 篇文章`)
+      ElMessage.success(`已将 ${ids.length} 篇文章移入回收站`)
       selectedIds.value = []
-      if (articleList.value.length === ids.length && queryParams.pageNum > 1) {
-        queryParams.pageNum--
+      if (articleList.value.length === ids.length && queryParams.current > 1) {
+        queryParams.current--
       }
       await fetchArticleList()
     } catch (e) {
-      console.error('批量删除文章失败:', e)
+      console.error('批量移入回收站失败:', e)
     } finally {
-      batchDeleting.value = false
+      batchOperating.value = false
+    }
+  }).catch(() => {})
+}
+
+// 批量从回收站恢复
+const handleBatchRestore = () => {
+  if (selectedIds.value.length === 0) return
+  const ids = [...selectedIds.value]
+  ElMessageBox.confirm(
+      `确定要恢复选中的 ${ids.length} 篇文章吗？原已发布文章将自动重建搜索索引。`,
+      '批量恢复确认',
+      {
+        confirmButtonText: '确定恢复',
+        cancelButtonText: '取消',
+        type: 'info'
+      }
+  ).then(async () => {
+    batchOperating.value = true
+    try {
+      await batchRestoreArticlesAPI(ids)
+      ElMessage.success(`已成功恢复 ${ids.length} 篇文章`)
+      selectedIds.value = []
+      if (articleList.value.length === ids.length && queryParams.current > 1) {
+        queryParams.current--
+      }
+      await fetchArticleList()
+    } catch (e) {
+      console.error('批量恢复文章失败:', e)
+    } finally {
+      batchOperating.value = false
+    }
+  }).catch(() => {})
+}
+
+// 批量彻底清除（物理删除，不可逆）
+const handleBatchPurge = () => {
+  if (selectedIds.value.length === 0) return
+  const ids = [...selectedIds.value]
+  ElMessageBox.confirm(
+      `高危操作：确定要彻底清除选中的 ${ids.length} 篇文章吗？清除后数据无法恢复！`,
+      '批量彻底清除确认',
+      {
+        confirmButtonText: '彻底清除',
+        cancelButtonText: '取消',
+        type: 'error'
+      }
+  ).then(async () => {
+    batchOperating.value = true
+    try {
+      await batchPurgeArticlesAPI(ids)
+      ElMessage.success(`已彻底清除 ${ids.length} 篇文章`)
+      selectedIds.value = []
+      if (articleList.value.length === ids.length && queryParams.current > 1) {
+        queryParams.current--
+      }
+      await fetchArticleList()
+    } catch (e) {
+      console.error('批量彻底清除文章失败:', e)
+    } finally {
+      batchOperating.value = false
     }
   }).catch(() => {})
 }
@@ -418,6 +575,7 @@ const handleStatusChange = async (row) => {
   try {
     await updateArticleStatusAPI(row.id, newStatus)
     ElMessage.success(newStatus === 1 ? `文章《${row.title}》已发布` : `文章《${row.title}》已转为草稿`)
+    todoStore.fetchTodoSummary()
     return true
   } catch (e) {
     console.error('切换文章状态失败:', e)
@@ -443,27 +601,74 @@ const handleTopChange = async (row) => {
   }
 }
 
-// 删除文章
+// 单篇移入回收站（软删除）
 const handleDeleteArticle = (row) => {
   ElMessageBox.confirm(
-      `确定要永久删除文章《${row.title}》吗？该操作同时会释放关联数据库资源。`,
-      '安全删除确认',
+      `确定要将文章《${row.title}》移入回收站吗？移入后可在回收站中随时恢复。`,
+      '移入回收站确认',
       {
-        confirmButtonText: '删除',
+        confirmButtonText: '移入回收站',
         cancelButtonText: '取消',
         type: 'warning'
       }
   ).then(async () => {
     try {
       await deleteArticleAPI(row.id)
-      ElMessage.success('文章已成功移除')
-      // 防空页降级处理
-      if (articleList.value.length === 1 && queryParams.pageNum > 1) {
-        queryParams.pageNum--
+      ElMessage.success('文章已移入回收站')
+      if (articleList.value.length === 1 && queryParams.current > 1) {
+        queryParams.current--
       }
       fetchArticleList()
     } catch (e) {
       console.error(e)
+    }
+  }).catch(() => {})
+}
+
+// 单篇从回收站恢复
+const handleRestoreArticle = (row) => {
+  ElMessageBox.confirm(
+      `确定要恢复文章《${row.title}》吗？原已发布文章将自动重建搜索索引。`,
+      '恢复文章确认',
+      {
+        confirmButtonText: '确定恢复',
+        cancelButtonText: '取消',
+        type: 'info'
+      }
+  ).then(async () => {
+    try {
+      await restoreArticleAPI(row.id)
+      ElMessage.success(`文章《${row.title}》已成功恢复`)
+      if (articleList.value.length === 1 && queryParams.current > 1) {
+        queryParams.current--
+      }
+      fetchArticleList()
+    } catch (e) {
+      console.error('恢复文章失败:', e)
+    }
+  }).catch(() => {})
+}
+
+// 单篇彻底清除（物理删除，不可逆）
+const handlePurgeArticle = (row) => {
+  ElMessageBox.confirm(
+      `高危操作：确定要彻底清除文章《${row.title}》吗？该操作不可撤销，数据将永久丢失！`,
+      '彻底清除确认',
+      {
+        confirmButtonText: '彻底清除',
+        cancelButtonText: '取消',
+        type: 'error'
+      }
+  ).then(async () => {
+    try {
+      await purgeArticleAPI(row.id)
+      ElMessage.success('文章已彻底清除')
+      if (articleList.value.length === 1 && queryParams.current > 1) {
+        queryParams.current--
+      }
+      fetchArticleList()
+    } catch (e) {
+      console.error('彻底清除文章失败:', e)
     }
   }).catch(() => {})
 }
@@ -507,8 +712,32 @@ const previewMarkdownContentPoints = (rawText) => {
   previewMarkdownContent.value = transformContentToAbsolute(rawText)
 }
 
+const syncStatusFromQuery = () => {
+  if (route.query.status !== undefined && route.query.status !== '') {
+    const parsed = Number(route.query.status)
+    if (!Number.isNaN(parsed)) {
+      activeViewTab.value = 'normal'
+      queryParams.isDeleted = 0
+      queryParams.status = parsed
+      queryParams.current = 1
+      return true
+    }
+  }
+  return false
+}
+
+watch(
+  () => route.query.status,
+  () => {
+    if (syncStatusFromQuery()) {
+      fetchArticleList()
+    }
+  }
+)
+
 // 初始化生命周期（并行拉取配置、分类与首屏列表）
 onMounted(async () => {
+  syncStatusFromQuery()
   loading.value = true
   try {
     const [host, categories] = await Promise.all([
@@ -534,6 +763,18 @@ onMounted(async () => {
 
 .filter-card, .table-card {
   border-radius: 4px;
+}
+
+.article-view-tabs {
+  margin-bottom: 12px;
+}
+
+:deep(.article-view-tabs .el-tabs__header) {
+  margin-bottom: 0;
+}
+
+.recycle-alert {
+  margin-bottom: 14px;
 }
 
 .table-toolbar {

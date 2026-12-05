@@ -75,14 +75,14 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="路由 Name" prop="name" min-width="140" :show-overflow-tooltip="true">
+        <el-table-column label="路由名称" prop="name" min-width="140" :show-overflow-tooltip="true">
           <template #default="{ row }">
             <span class="code-text select-all" v-if="row.name">{{ row.name }}</span>
             <span v-else class="text-placeholder">-</span>
           </template>
         </el-table-column>
 
-        <el-table-column label="路由路径 (Path)" prop="path" min-width="150" :show-overflow-tooltip="true">
+        <el-table-column label="路由路径" prop="path" min-width="150" :show-overflow-tooltip="true">
           <template #default="{ row }">
             <span class="code-text" v-if="row.path">{{ row.path }}</span>
             <span v-else class="text-placeholder">-</span>
@@ -170,8 +170,8 @@
 
           <!-- 路由唯一 Name 属性 -->
           <el-col :xs="24" :sm="12">
-            <el-form-item label="路由 Name" prop="name">
-              <el-input v-model="menuForm.name" placeholder="前端路由name，如：ArticleList" />
+            <el-form-item label="路由名称" prop="name">
+              <el-input v-model="menuForm.name" placeholder="前端路由名称，如：ArticleList" />
             </el-form-item>
           </el-col>
 
@@ -218,7 +218,7 @@
                 <template #reference>
                   <el-input
                       v-model="menuForm.icon"
-                      placeholder="点击选择 Element Plus 图标，或直接输入名称"
+                      placeholder="点击选择图标，或直接输入图标名称"
                       clearable
                       style="width: 100%"
                   >
@@ -359,8 +359,8 @@ const menuForm = reactive({
 // 表单输入严格校验
 const menuRules = reactive({
   title: [{ required: true, message: '请输入左侧导航栏显示的文字', trigger: 'blur' }],
-  name: [{ required: true, message: '请输入唯一的路由 Name 标识', trigger: 'blur' }],
-  path: [{ required: true, message: '请输入路由解析路径 (Path)', trigger: 'blur' }],
+  name: [{ required: true, message: '请输入唯一的路由名称', trigger: 'blur' }],
+  path: [{ required: true, message: '请输入路由路径', trigger: 'blur' }],
   sortNum: [{ required: true, message: '请输入排序数字', trigger: 'blur' }]
 })
 
@@ -494,7 +494,7 @@ const handleDeleteMenu = (row) => {
   ElMessageBox.confirm(
       h('div', null, [
         h('p', { style: 'margin: 0 0 10px 0;' }, `警告：确定要永久删除菜单「${row.title}」吗？`),
-        h('p', { style: 'margin: 0; color: #ff2a6d; font-weight: bold;' }, '[高危级联动作]：如果该菜单包含下级子项，该删除操作将会一并递归清理其下的所有子菜单和后代路由，请务必核对谨慎操作！')
+        h('p', { style: 'margin: 0; color: var(--el-color-danger); font-weight: bold;' }, '[高危级联动作]：如果该菜单包含下级子项，该删除操作将会一并递归清理其下的所有子菜单和后代路由，请务必核对谨慎操作！')
       ]),
       '权限配置安全警告',
       {
@@ -549,13 +549,13 @@ onMounted(() => {
 .publish-btn {
   border-radius: 6px;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.15);
+  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.15);
   transition: all 0.2s;
 }
 
 .publish-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(64, 158, 255, 0.3);
+  box-shadow: 0 6px 16px rgba(180, 83, 9, 0.28);
 }
 
 /* 科技风格组件路径、路由、Name 文本表示 */

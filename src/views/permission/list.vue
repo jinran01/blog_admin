@@ -75,7 +75,7 @@
         </el-table-column>
 
         <!-- 🎯 新增展示：后端 API 请求拦截路径 -->
-        <el-table-column label="后端 API 请求路径 (URI)" prop="uri" min-width="200" :show-overflow-tooltip="true">
+        <el-table-column label="接口请求路径" prop="uri" min-width="200" :show-overflow-tooltip="true">
           <template #default="{ row }">
             <span class="uri-text monospace-font" v-if="row.uri">{{ row.uri }}</span>
             <span v-else class="text-placeholder">-</span>
@@ -159,21 +159,21 @@
 
           <!-- 权限标识代码 -->
           <el-col :xs="24" :sm="12">
-            <el-form-item label="权限唯一标识 (Permission Code)" prop="permissionCode" required>
+            <el-form-item label="权限唯一标识" prop="permissionCode" required>
               <el-input v-model="permissionForm.permissionCode" placeholder="如：article:delete" maxlength="64" />
             </el-form-item>
           </el-col>
 
           <!-- 🎯 新增配置：请求路径 -->
           <el-col :xs="24" :sm="14">
-            <el-form-item label="后端 API 请求路径 (URI)" prop="uri" required>
+            <el-form-item label="接口请求路径" prop="uri" required>
               <el-input v-model="permissionForm.uri" placeholder="如：/article/* (支持双星通配符)" maxlength="255" />
             </el-form-item>
           </el-col>
 
           <!-- 🎯 新增配置：请求方法 -->
           <el-col :xs="24" :sm="10">
-            <el-form-item label="HTTP 请求方式" prop="method">
+            <el-form-item label="请求方式" prop="method">
               <el-select v-model="permissionForm.method" placeholder="不限制 (*)" style="width: 100%">
                 <el-option label="所有方式 (*)" value="*" />
                 <el-option label="GET (查询)" value="GET" />
@@ -382,7 +382,7 @@ const handleDeletePermission = (row) => {
   ElMessageBox.confirm(
       h('div', null, [
         h('p', { style: 'margin: 0 0 10px 0;' }, `警告：确定要物理级联删除权限节点「${row.name}」吗？`),
-        h('p', { style: 'margin: 0; color: #ff2a6d; font-weight: bold;' }, '[高危级联影响]：由于自关联机制启用，该删除操作将会强制深度递归清理其名下的所有子权限、按钮级权限，请务必核实无误后再进行操作！')
+        h('p', { style: 'margin: 0; color: var(--el-color-danger); font-weight: bold;' }, '[高危级联影响]：由于自关联机制启用，该删除操作将会强制深度递归清理其名下的所有子权限、按钮级权限，请务必核实无误后再进行操作！')
       ]),
       '权限配置中心安全警告',
       {
@@ -451,13 +451,13 @@ onMounted(() => {
 .publish-btn {
   border-radius: 6px;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.15);
+  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.15);
   transition: all 0.2s;
 }
 
 .publish-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(64, 158, 255, 0.3);
+  box-shadow: 0 6px 16px rgba(180, 83, 9, 0.28);
 }
 
 /* 科技风格组件路径、路由、Name 文本表示 */

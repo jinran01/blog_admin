@@ -79,8 +79,8 @@
       <!-- 分页控制栏 -->
       <div class="pagination-container">
         <el-pagination
-            v-model:current-page="queryParams.pageNum"
-            v-model:page-size="queryParams.pageSize"
+            v-model:current-page="queryParams.current"
+            v-model:page-size="queryParams.size"
             :page-sizes="[10, 20, 50, 100]"
             layout="total, sizes, prev, pager, next, jumper"
             :total="total"
@@ -193,8 +193,8 @@ const tagRules = reactive({
 
 // 查询检索条件（完美契合后端的 TagQueryParam）
 const queryParams = reactive({
-  pageNum: 1,
-  pageSize: 10,
+  current: 1,
+  size: 10,
   tagName: ''
 })
 
@@ -226,7 +226,7 @@ const fetchAllTagNames = async () => {
 
 // 检索查询
 const handleQuery = () => {
-  queryParams.pageNum = 1
+  queryParams.current = 1
   fetchTagList()
 }
 
@@ -235,19 +235,20 @@ const resetQuery = () => {
   if (queryFormRef.value) {
     queryFormRef.value.resetFields()
   }
-  queryParams.pageNum = 1
+  queryParams.current = 1
   fetchTagList()
 }
 
 // 每页展现数发生变化
 const handleSizeChange = (val) => {
-  queryParams.pageSize = val
+  queryParams.size = val
+  queryParams.current = 1
   fetchTagList()
 }
 
 // 当前页发生变化
 const handleCurrentChange = (val) => {
-  queryParams.pageNum = val
+  queryParams.current = val
   fetchTagList()
 }
 
@@ -313,8 +314,8 @@ const handleDeleteTag = (row) => {
       await deleteTagAPI(row.id)
       ElMessage.success('标签已成功安全移除，关联关系已解除')
       // 容错降级
-      if (tagList.value.length === 1 && queryParams.pageNum > 1) {
-        queryParams.pageNum--
+      if (tagList.value.length === 1 && queryParams.current > 1) {
+        queryParams.current--
       }
 
       // 🎯 删除成功后刷新分页数据和全量查重库
@@ -362,13 +363,13 @@ onMounted(() => {
 .publish-btn {
   border-radius: 6px;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.15);
+  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.15);
   transition: all 0.2s;
 }
 
 .publish-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(64, 158, 255, 0.3);
+  box-shadow: 0 6px 16px rgba(180, 83, 9, 0.28);
 }
 
 /* 标签样式优化 */

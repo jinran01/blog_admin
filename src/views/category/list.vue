@@ -83,8 +83,8 @@
       <!-- 分页控制栏 -->
       <div class="pagination-container">
         <el-pagination
-            v-model:current-page="queryParams.pageNum"
-            v-model:page-size="queryParams.pageSize"
+            v-model:current-page="queryParams.current"
+            v-model:page-size="queryParams.size"
             :page-sizes="[10, 20, 50, 100]"
             layout="total, sizes, prev, pager, next, jumper"
             :total="total"
@@ -202,8 +202,8 @@ const categoryRules = reactive({
 
 // 统一过滤条件，与后端的 CategoryQueryParam 完美匹配
 const queryParams = reactive({
-  pageNum: 1,
-  pageSize: 10,
+  current: 1,
+  size: 10,
   categoryName: ''
 })
 
@@ -235,7 +235,7 @@ const fetchAllCategoryNames = async () => {
 
 // 查询操作
 const handleQuery = () => {
-  queryParams.pageNum = 1
+  queryParams.current = 1
   fetchCategoryList()
 }
 
@@ -244,19 +244,20 @@ const resetQuery = () => {
   if (queryFormRef.value) {
     queryFormRef.value.resetFields()
   }
-  queryParams.pageNum = 1
+  queryParams.current = 1
   fetchCategoryList()
 }
 
 // 每页展现数变化
 const handleSizeChange = (val) => {
-  queryParams.pageSize = val
+  queryParams.size = val
+  queryParams.current = 1
   fetchCategoryList()
 }
 
 // 页码变化
 const handleCurrentChange = (val) => {
-  queryParams.pageNum = val
+  queryParams.current = val
   fetchCategoryList()
 }
 
@@ -310,7 +311,7 @@ const handleDeleteCategory = (row) => {
   ElMessageBox.confirm(
       h('div', null, [
         h('p', { style: 'margin: 0 0 10px 0;' }, `警告：您确定要永久删除分类「${row.categoryName}」吗？`),
-        h('p', { style: 'margin: 0; color: #ff2a6d; font-weight: bold;' }, '[安全限制]：删除分类属于高危物理操作，若该分类下依然绑定有发布中的文章，系统为了防止前台出现碎裂将强制拦截。')
+        h('p', { style: 'margin: 0; color: var(--el-color-danger); font-weight: bold;' }, '[安全限制]：删除分类属于高危物理操作，若该分类下依然绑定有发布中的文章，系统为了防止前台出现碎裂将强制拦截。')
       ]),
       '高危删除确认',
       {
@@ -325,8 +326,8 @@ const handleDeleteCategory = (row) => {
       ElMessage.success('分类已安全移除')
 
       // 防空降级处理
-      if (categoryList.value.length === 1 && queryParams.pageNum > 1) {
-        queryParams.pageNum--
+      if (categoryList.value.length === 1 && queryParams.current > 1) {
+        queryParams.current--
       }
 
       fetchCategoryList()
@@ -375,13 +376,13 @@ onMounted(() => {
 .publish-btn {
   border-radius: 6px;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.15);
+  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.15);
   transition: all 0.2s;
 }
 
 .publish-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(64, 158, 255, 0.3);
+  box-shadow: 0 6px 16px rgba(180, 83, 9, 0.28);
 }
 
 /* 文本与对齐优化 */

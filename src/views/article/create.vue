@@ -19,10 +19,11 @@
             style="display: none"
             @change="handleImportMdFile"
         />
+        <el-button :icon="Picture" class="action-btn" @click="openImagePicker('content')">插入素材图</el-button>
         <el-button :icon="FolderOpened" class="action-btn" @click="triggerImportMd">导入 MD</el-button>
         <!-- 备份当前 Markdown 文本至 OSS 文本目录的按钮 -->
         <el-button :icon="Upload" :loading="backingUp" class="action-btn" @click="handleBackupText">备份文本</el-button>
-        <el-button :icon="Document" :loading="isSaving" class="action-btn" @click="handleSaveDraft">保存草稿</el-button>
+        <el-button :icon="Document" :loading="isSaving" class="action-btn" title="快捷键 Ctrl+S 保存草稿" @click="handleSaveDraft">保存草稿</el-button>
         <el-button type="primary" :icon="Promotion" :loading="publishing" class="publish-btn" @click="handlePublish">
           {{ articleId ? '保存修改' : '发布文章' }}
         </el-button>
@@ -49,6 +50,7 @@
           <!-- md-editor-v3 编辑器核心集成 -->
           <div class="editor-wrapper">
             <md-editor
+                ref="mdEditorRef"
                 v-model="articleForm.content"
                 :theme="editorTheme"
                 :preview="!isMobile"
@@ -57,6 +59,7 @@
                 :style="{ height: isMobile ? '420px' : 'calc(100vh - 320px)', minHeight: isMobile ? '360px' : '500px' }"
                 @on-upload-img="onUploadImg"
                 @on-change="handleAutoSave"
+                @on-save="handleSaveDraft"
             />
           </div>
         </el-card>
@@ -128,8 +131,13 @@
                     <span class="placeholder-hint">支持 JPG/PNG，大小不超过 2MB</span>
                   </div>
                 </el-upload>
-                <div v-if="articleForm.coverUrl" class="cover-action-bar">
-                  <el-button type="danger" link size="small" @click="articleForm.coverUrl = ''">移除封面图</el-button>
+                <div class="cover-action-bar">
+                  <el-button type="primary" link size="small" :icon="Picture" @click="openImagePicker('cover')">
+                    从素材库选择
+                  </el-button>
+                  <el-button v-if="articleForm.coverUrl" type="danger" link size="small" @click="articleForm.coverUrl = ''">
+                    移除封面图
+                  </el-button>
                 </div>
               </div>
             </el-form-item>
@@ -150,16 +158,25 @@
         </el-card>
       </el-col>
     </el-row>
+
+    <!-- OSS 素材库图片选择弹窗（封面单选 / 正文多选） -->
+    <OssImagePicker
+        v-model="imagePickerVisible"
+        :title="imagePickerMode === 'cover' ? '从素材库选择封面图' : '从素材库插入图片到正文'"
+        :multiple="imagePickerMode === 'content'"
+        @select="handleImagePicked"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onActivated, onUnmounted } from 'vue'
 import { useRouter, useRoute, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Back, Document, Promotion, Loading, CircleCheck, Plus, Upload, FolderOpened } from '@element-plus/icons-vue'
+import { Back, Document, Promotion, Loading, CircleCheck, Plus, Upload, FolderOpened, Picture } from '@element-plus/icons-vue'
 import { MdEditor } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
+import OssImagePicker from '@/components/OssImagePicker.vue'
 import { publishArticleAPI, getArticleDetailAPI, getCategoryListAPI, saveDraftAPI } from '@/api/article'
 import { getTagsAPI } from '@/api/tag'
 import { useDevice } from '@/composables/useDevice'
@@ -199,6 +216,47 @@ const articleId = ref(null)
 const ossHost = ref('')
 const categoryList = ref([])
 const mdFileInputRef = ref(null)
+const mdEditorRef = ref(null)
+const imagePickerVisible = ref(false)
+const imagePickerMode = ref('cover') // 'cover' | 'content'
+
+const openImagePicker = (mode) => {
+  imagePickerMode.value = mode
+  imagePickerVisible.value = true
+}
+
+const handleImagePicked = (result) => {
+  if (imagePickerMode.value === 'cover') {
+    if (result?.key) {
+      articleForm.coverUrl = result.key
+      ElMessage.success('已选用素材库封面图')
+    }
+    return
+  }
+
+  const list = Array.isArray(result) ? result : [result]
+  const mdSnippets = list
+    .filter((item) => item?.url)
+    .map((item) => `![${(item.name || 'image').replace(/[\[\]]/g, '')}](${item.url})`)
+    .join('\n')
+
+  if (!mdSnippets) return
+
+  if (mdEditorRef.value?.insert) {
+    mdEditorRef.value.insert(() => ({
+      targetValue: `\n${mdSnippets}\n`,
+      select: false,
+      deviationStart: 0,
+      deviationEnd: 0
+    }))
+  } else {
+    articleForm.content = articleForm.content
+      ? `${articleForm.content}\n\n${mdSnippets}\n`
+      : `${mdSnippets}\n`
+  }
+  handleAutoSave()
+  ElMessage.success(`已插入 ${list.length} 张素材图到正文`)
+}
 
 // 脏数据追踪：用于离开页面时防丢提示
 const hasUnsavedChanges = ref(false)
@@ -216,6 +274,7 @@ watch(
   () => {
     if (!isInitializing) {
       hasUnsavedChanges.value = true
+      handleAutoSave()
     }
   },
   { deep: true }
@@ -428,24 +487,48 @@ const loadArticleContent = async (contentStr) => {
   }
 }
 
-// 自动保存机制（本地防抖）
+// 按新建/编辑隔离本地防丢失草稿键，避免编辑已有文章覆盖新建草稿
+const getDraftStorageKey = (id = articleId.value) =>
+  id ? `article_draft_edit_${id}` : 'article_draft'
+
+const formatDraftTime = (ts) => {
+  if (!ts) return ''
+  const d = new Date(ts)
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
+const clearLocalDraft = () => {
+  localStorage.removeItem(getDraftStorageKey())
+  localStorage.removeItem('article_draft')
+}
+
+// 自动保存机制（新建与编辑均支持本地防抖暂存）
 let autoSaveTimer = null
 let autoSaveFeedbackTimer = null
 const handleAutoSave = () => {
-  if (articleId.value) return // 编辑已有文章不覆盖本地缓存
+  if (isInitializing) return
 
-  saveStatusText.value = '正在输入...'
+  saveStatusText.value = '有未保存修改...'
   if (autoSaveTimer) clearTimeout(autoSaveTimer)
   if (autoSaveFeedbackTimer) clearTimeout(autoSaveFeedbackTimer)
 
   autoSaveTimer = setTimeout(() => {
-    isSaving.value = true
-    saveStatusText.value = '自动备份中...'
-    localStorage.setItem('article_draft', JSON.stringify(articleForm))
-    autoSaveFeedbackTimer = setTimeout(() => {
-      isSaving.value = false
-      saveStatusText.value = '草稿已备份在本地'
-    }, 800)
+    try {
+      const payload = {
+        title: articleForm.title,
+        content: articleForm.content,
+        categoryId: articleForm.categoryId,
+        tags: [...(articleForm.tags || [])],
+        coverUrl: articleForm.coverUrl,
+        summary: articleForm.summary,
+        _savedAt: Date.now()
+      }
+      localStorage.setItem(getDraftStorageKey(), JSON.stringify(payload))
+      saveStatusText.value = `已于 ${formatDraftTime(payload._savedAt).slice(6)} 暂存本地`
+    } catch (e) {
+      console.warn('本地草稿暂存失败（可能超出存储空间）:', e)
+    }
   }, 1500)
 }
 
@@ -487,7 +570,7 @@ const handleSaveDraft = async () => {
     }
 
     ElMessage.success('草稿已成功保存至云端')
-    localStorage.removeItem('article_draft')
+    clearLocalDraft()
     hasUnsavedChanges.value = false
     saveStatusText.value = '云端草稿已保存'
   } catch (error) {
@@ -530,9 +613,7 @@ const handlePublish = async () => {
     await publishArticleAPI(submitData)
     ElMessage.success('发布成功')
 
-    if (!articleId.value) {
-      localStorage.removeItem('article_draft')
-    }
+    clearLocalDraft()
     hasUnsavedChanges.value = false
 
     router.push('/article/list')
@@ -561,8 +642,8 @@ const handleBackupText = async () => {
 
     ElMessageBox.alert(
         `文章文本已成功备份至云端 OSS 文本专属目录！<br/>
-      相对路径 (数据库存储项)：<code style="background:#f4f4f5;padding:2px 4px;border-radius:4px;">${safeKey}</code><br/>
-      绝对地址：<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color:#409eff;text-decoration:underline;">点击预览/下载</a>`,
+      相对路径 (数据库存储项)：<code style="background:var(--el-fill-color);color:var(--el-text-color-primary);padding:2px 6px;border-radius:4px;">${safeKey}</code><br/>
+      绝对地址：<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color:var(--el-color-primary);text-decoration:underline;">点击预览/下载</a>`,
         '云端文本备份成功',
         {
           dangerouslyUseHTMLString: true,
@@ -596,6 +677,79 @@ const handleBeforeUnload = (e) => {
   e.returnValue = ''
 }
 
+// 快捷键 Ctrl+S / Cmd+S 保存云端草稿
+const handleKeyDown = (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault()
+    if (!isSaving.value && !publishing.value && !pageLoading.value) {
+      handleSaveDraft()
+    }
+  }
+}
+
+let isRestoreDialogOpen = false
+let hasMountedOnce = false
+
+const tryRestoreLocalDraft = (targetId = null) => {
+  if (isRestoreDialogOpen) return
+  const storageKey = getDraftStorageKey(targetId)
+  const raw = localStorage.getItem(storageKey)
+  if (!raw) return
+
+  let parsed = null
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    localStorage.removeItem(storageKey)
+    return
+  }
+
+  if (!parsed || (!parsed.title && !parsed.content && !parsed.summary)) {
+    localStorage.removeItem(storageKey)
+    return
+  }
+
+  // 编辑已有文章时，若本地暂存与云端内容一致则无需打扰
+  if (targetId) {
+    const isSame =
+      (parsed.title || '') === (articleForm.title || '') &&
+      (parsed.content || '') === (articleForm.content || '') &&
+      (parsed.summary || '') === (articleForm.summary || '') &&
+      (parsed.coverUrl || '') === (articleForm.coverUrl || '') &&
+      (parsed.categoryId ?? null) === (articleForm.categoryId ?? null)
+    if (isSame) {
+      localStorage.removeItem(storageKey)
+      return
+    }
+  }
+
+  isRestoreDialogOpen = true
+  const timeHint = parsed._savedAt ? `（暂存时间：${formatDraftTime(parsed._savedAt)}）` : ''
+  ElMessageBox.confirm(
+    `检测到上次未保存的本地暂存内容${timeHint}，是否恢复继续编辑？`,
+    '本地草稿恢复',
+    {
+      confirmButtonText: '恢复暂存',
+      cancelButtonText: '放弃并清空',
+      distinguishCancelAndClose: true,
+      type: 'info'
+    }
+  ).then(() => {
+    const { _savedAt, ...rest } = parsed
+    Object.assign(articleForm, rest)
+    hasUnsavedChanges.value = true
+    saveStatusText.value = '已恢复本地暂存内容'
+  }).catch((action) => {
+    // 仅当用户明确点击「放弃并清空」时销毁本地草稿；点击遮罩/右上角关闭/Esc 均保留草稿
+    if (action === 'cancel') {
+      localStorage.removeItem(storageKey)
+      saveStatusText.value = '已清空本地暂存'
+    }
+  }).finally(() => {
+    isRestoreDialogOpen = false
+  })
+}
+
 onBeforeRouteLeave(async () => {
   if (!hasUnsavedChanges.value) return true
   try {
@@ -618,6 +772,7 @@ const goBack = () => router.back()
 
 onMounted(async () => {
   window.addEventListener('beforeunload', handleBeforeUnload)
+  window.addEventListener('keydown', handleKeyDown)
   pageLoading.value = true
   isInitializing = true
 
@@ -641,40 +796,28 @@ onMounted(async () => {
       articleId.value = Number(id)
       Object.assign(articleForm, detail)
       await loadArticleContent(detail.content)
+      tryRestoreLocalDraft(articleId.value)
     } else {
-      // 检查是否有本地残留草稿
-      const localDraft = localStorage.getItem('article_draft')
-      if (localDraft) {
-        ElMessageBox.confirm(
-            '系统检测到您有上次未保存的本地草稿，是否恢复编辑？',
-            '草稿恢复提示',
-            {
-              confirmButtonText: '恢复草稿',
-              cancelButtonText: '放弃并清空',
-              type: 'info'
-            }
-        ).then(() => {
-          try {
-            Object.assign(articleForm, JSON.parse(localDraft))
-            saveStatusText.value = '已恢复本地历史草稿'
-          } catch {
-            localStorage.removeItem('article_draft')
-          }
-        }).catch(() => {
-          localStorage.removeItem('article_draft')
-        })
-      }
+      tryRestoreLocalDraft(null)
     }
   } catch (e) {
     ElMessage.error('初始化失败')
   } finally {
     pageLoading.value = false
     isInitializing = false
+    hasMountedOnce = true
   }
+})
+
+// keep-alive 再次切回编辑页时，若上次只是关闭弹窗未清空草稿且当前未修改，则重新提示恢复
+onActivated(() => {
+  if (!hasMountedOnce || isInitializing || hasUnsavedChanges.value) return
+  tryRestoreLocalDraft(articleId.value)
 })
 
 onUnmounted(() => {
   window.removeEventListener('beforeunload', handleBeforeUnload)
+  window.removeEventListener('keydown', handleKeyDown)
   if (autoSaveTimer) clearTimeout(autoSaveTimer)
   if (autoSaveFeedbackTimer) clearTimeout(autoSaveFeedbackTimer)
 })
@@ -764,12 +907,12 @@ onUnmounted(() => {
 .publish-btn {
   border-radius: 8px;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.2);
+  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.18);
   transition: all 0.2s;
 }
 
 .publish-btn:hover {
-  box-shadow: 0 6px 16px rgba(64, 158, 255, 0.35);
+  box-shadow: 0 6px 16px rgba(180, 83, 9, 0.3);
 }
 
 /* ================== ✍️ 左侧编辑器骨架 ================== */

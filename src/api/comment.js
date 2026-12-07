@@ -37,3 +37,16 @@ export function deleteCommentAPI(id) {
         method: 'delete'
     })
 }
+
+/**
+ * 批量删除评论（事务内级联删除下属子回复，单次上限 100 条）
+ * @param {Array<Number>} ids 评论主键 ID 数组
+ * @returns {Promise<Boolean>}
+ */
+export function batchDeleteCommentAPI(ids) {
+    return request({
+        url: '/comment/delete',
+        method: 'delete',
+        data: ids
+    })
+}

@@ -4,6 +4,7 @@
 let barEl = null
 let trickleTimer = null
 let hideTimer = null
+let safetyTimer = null
 let progress = 0
 let active = false
 
@@ -38,6 +39,10 @@ export function startProgress() {
     clearInterval(trickleTimer)
     trickleTimer = null
   }
+  if (safetyTimer) {
+    clearTimeout(safetyTimer)
+    safetyTimer = null
+  }
 
   active = true
   el.classList.remove('is-done')
@@ -52,6 +57,11 @@ export function startProgress() {
       setProgress(progress + step)
     }
   }, 180)
+
+  // 超时兜底：防止路由守卫返回 false 或异常中止导致进度条长期停留在 88%
+  safetyTimer = setTimeout(() => {
+    if (active) doneProgress()
+  }, 15000)
 }
 
 export function doneProgress() {
@@ -62,6 +72,10 @@ export function doneProgress() {
   if (trickleTimer) {
     clearInterval(trickleTimer)
     trickleTimer = null
+  }
+  if (safetyTimer) {
+    clearTimeout(safetyTimer)
+    safetyTimer = null
   }
 
   setProgress(100)

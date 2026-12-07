@@ -181,6 +181,8 @@ import { publishArticleAPI, getArticleDetailAPI, getCategoryListAPI, saveDraftAP
 import { getTagsAPI } from '@/api/tag'
 import { useDevice } from '@/composables/useDevice'
 import { useAppStore } from '@/store/app'
+import { useTabsStore } from '@/store/tabs'
+import { doneProgress } from '@/utils/progress'
 import {
   getOssHost,
   getAbsoluteUrl,
@@ -192,6 +194,7 @@ import {
 const router = useRouter()
 const route = useRoute()
 const appStore = useAppStore()
+const tabsStore = useTabsStore()
 const { isMobile } = useDevice()
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
@@ -573,6 +576,7 @@ const handleSaveDraft = async () => {
     clearLocalDraft()
     hasUnsavedChanges.value = false
     saveStatusText.value = '云端草稿已保存'
+    tabsStore.delCachedView('/article/list')
   } catch (error) {
     console.error('保存草稿至云端失败:', error)
     ElMessage.error('草稿同步失败，请检查网络连接')
@@ -615,6 +619,7 @@ const handlePublish = async () => {
 
     clearLocalDraft()
     hasUnsavedChanges.value = false
+    tabsStore.delCachedView('/article/list')
 
     router.push('/article/list')
   } catch (error) {
@@ -764,6 +769,7 @@ onBeforeRouteLeave(async () => {
     )
     return true
   } catch {
+    doneProgress()
     return false
   }
 })

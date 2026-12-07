@@ -158,7 +158,7 @@ const handleCloseRight = (tab) => {
 
 const handleCloseAll = () => {
   closeContextMenu()
-  tabsStore.delAllViews()
+  tabsStore.delAllViews(route.path)
   if (!visitedViews.value.some((v) => v.path === route.path)) {
     navigateToFallback()
   }

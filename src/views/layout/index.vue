@@ -197,9 +197,9 @@
           <transition name="fade-transform" mode="out-in">
             <keep-alive :include="cachedViews">
               <component
-                  v-if="Component && !isRefreshing"
+                  v-if="Component"
                   :is="wrapRouteComponent(Component, currentRoute)"
-                  :key="currentRoute.path === '/article/create' ? currentRoute.fullPath : currentRoute.path"
+                  :key="getRouteViewKey(currentRoute)"
               />
             </keep-alive>
           </transition>
@@ -210,7 +210,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, computed, watch, h, nextTick } from 'vue'
+import { ref, reactive, onMounted, onUnmounted, computed, watch, h, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { resetDynamicRoutes } from '@/router'
 import { useUserStore } from '@/store/user'
@@ -304,7 +304,7 @@ const todoItems = computed(() => [
     tagType: 'warning',
     keyword: 'message',
     fallbackPath: '/interaction/message',
-    query: {}
+    query: { status: '1' }
   }
 ])
 
@@ -318,7 +318,12 @@ const handleClickTodoItem = (item) => {
 }
 
 const cachedViews = computed(() => tabsStore.cachedViews)
-const isRefreshing = ref(false)
+const refreshKeyMap = reactive({})
+
+const getRouteViewKey = (currentRoute) => {
+  const baseKey = currentRoute.path === '/article/create' ? currentRoute.fullPath : currentRoute.path
+  return `${baseKey}:${refreshKeyMap[currentRoute.path] || 0}`
+}
 
 // 按路由 path 生成唯一 name 的薄包装组件，解决多个 list.vue 同名导致 keep-alive 冲突的问题
 const routeWrapperMap = new Map()
@@ -340,9 +345,8 @@ const wrapRouteComponent = (component, currentRoute) => {
 
 const handleRefreshView = async (path) => {
   tabsStore.delCachedView(path)
-  isRefreshing.value = true
   await nextTick()
-  isRefreshing.value = false
+  refreshKeyMap[path] = (refreshKeyMap[path] || 0) + 1
   tabsStore.addCachedView(path)
 }
 

@@ -84,8 +84,15 @@ export const useTabsStore = defineStore('tabs', () => {
         cachedViews.value = cachedViews.value.filter((p) => keptSet.has(p))
     }
 
-    const delAllViews = () => {
-        visitedViews.value = visitedViews.value.filter((v) => v.affix)
+    const delAllViews = (fallbackPath) => {
+        const affixViews = visitedViews.value.filter((v) => v.affix)
+        if (affixViews.length > 0) {
+            visitedViews.value = affixViews
+        } else if (fallbackPath) {
+            visitedViews.value = visitedViews.value.filter((v) => v.path === fallbackPath)
+        } else {
+            visitedViews.value = []
+        }
         const keptSet = new Set(visitedViews.value.map((v) => v.path))
         cachedViews.value = cachedViews.value.filter((p) => keptSet.has(p))
     }

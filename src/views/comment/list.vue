@@ -1,19 +1,46 @@
 <template>
   <div class="app-container">
     <el-card class="filter-container" shadow="never">
-      <el-form :inline="true" :model="queryParams" ref="queryFormRef">
+      <el-form :inline="true" :model="queryParams" ref="queryFormRef" @submit.prevent>
         <el-form-item label="评论状态">
-          <el-select v-model="queryParams.status" placeholder="全部状态" clearable style="width: 140px">
+          <el-select
+              v-model="queryParams.status"
+              placeholder="全部状态"
+              clearable
+              style="width: 140px"
+              @change="handleQuery"
+          >
             <el-option label="待审核" :value="0" />
             <el-option label="已通过" :value="1" />
             <el-option label="未通过" :value="2" />
           </el-select>
         </el-form-item>
+        <el-form-item label="文章标题">
+          <el-input
+              v-model="queryParams.articleTitle"
+              placeholder="文章标题关键词"
+              clearable
+              style="width: 180px"
+              @keyup.enter="handleQuery"
+          />
+        </el-form-item>
         <el-form-item label="文章ID">
-          <el-input v-model="queryParams.articleId" placeholder="请输入文章ID" clearable style="width: 140px" />
+          <el-input
+              v-model="queryParams.articleId"
+              placeholder="请输入文章ID"
+              clearable
+              style="width: 130px"
+              @keyup.enter="handleQuery"
+          />
         </el-form-item>
         <el-form-item label="用户昵称">
-          <el-input v-model="queryParams.nickname" placeholder="发表者昵称" clearable style="width: 160px" />
+          <el-input
+              v-model="queryParams.nickname"
+              placeholder="发表者昵称"
+              clearable
+              style="width: 160px"
+              @keyup.enter="handleQuery"
+          />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
@@ -45,6 +72,16 @@
           >
             批量拒绝{{ selectedIds.length > 0 ? ` (${selectedIds.length})` : '' }}
           </el-button>
+          <el-button
+              type="danger"
+              plain
+              icon="Delete"
+              :disabled="selectedIds.length === 0"
+              :loading="batchDeleting"
+              @click="handleBatchDelete"
+          >
+            批量删除{{ selectedIds.length > 0 ? ` (${selectedIds.length})` : '' }}
+          </el-button>
         </div>
         <div class="right-btn-group">
           <el-tooltip content="刷新列表" placement="top">
@@ -53,29 +90,70 @@
         </div>
       </div>
 
-      <el-table :data="commentList" v-loading="loading" border stripe @selection-change="handleSelectionChange">
+      <el-table
+          ref="tableRef"
+          :data="commentList"
+          v-loading="loading"
+          border
+          stripe
+          @selection-change="handleSelectionChange"
+      >
         <el-table-column type="selection" width="50" align="center" />
-<!--        <el-table-column label="ID" prop="id" width="80" align="center" />-->
-        <el-table-column label="序号" type="index" width="70" align="center" />
-        <el-table-column label="文章ID" prop="articleId" width="90" align="center" />
+        <el-table-column label="序号" type="index" :index="getRowIndex" width="70" align="center" />
+        <el-table-column label="所属文章" min-width="180">
+          <template #default="scope">
+            <el-tooltip
+                v-if="scope.row.articleTitle"
+                :content="`点击编辑文章（ID: ${scope.row.articleId}）`"
+                placement="top"
+            >
+              <el-link
+                  type="primary"
+                  :underline="false"
+                  class="article-title-link"
+                  @click="goToArticle(scope.row.articleId)"
+              >
+                {{ scope.row.articleTitle }}
+              </el-link>
+            </el-tooltip>
+            <span v-else class="deleted-article-text">
+              文章 #{{ scope.row.articleId ?? '-' }}（已删除）
+            </span>
+          </template>
+        </el-table-column>
 
         <el-table-column label="发表用户" width="160">
           <template #default="scope">
-            <div style="display: flex; align-items: center; gap: 10px">
-              <el-avatar :size="30" :src="getAvatarUrl(scope.row.avatar)" icon="UserFilled" />
-              <span style="font-weight: 500;">{{ scope.row.nickname }}</span>
+            <div class="user-cell">
+              <el-avatar :size="30" :src="getAvatarUrl(scope.row.avatar)" icon="UserFilled" class="user-avatar" />
+              <span class="user-nickname" :title="scope.row.nickname">{{ scope.row.nickname || '匿名用户' }}</span>
             </div>
           </template>
         </el-table-column>
 
-        <el-table-column label="评论内容" min-width="250">
+        <el-table-column label="评论内容" min-width="260">
           <template #default="scope">
             <div v-if="scope.row.parentId !== 0 && scope.row.replyNickname" style="margin-bottom: 5px;">
               <el-tag size="small" type="warning" effect="plain">
                 @{{ scope.row.replyNickname }}
               </el-tag>
             </div>
-            <div class="comment-content-text">{{ scope.row.content }}</div>
+            <div
+                class="comment-content-text"
+                :class="{ 'is-clamped': isLongContent(scope.row.content) && !expandedIds[scope.row.id] }"
+            >
+              {{ scope.row.content }}
+            </div>
+            <el-button
+                v-if="isLongContent(scope.row.content)"
+                type="primary"
+                link
+                size="small"
+                class="expand-toggle-btn"
+                @click="toggleExpand(scope.row.id)"
+            >
+              {{ expandedIds[scope.row.id] ? '收起' : '展开全文' }}
+            </el-button>
           </template>
         </el-table-column>
 
@@ -87,7 +165,11 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="发表时间" prop="createTime" width="170" align="center" />
+        <el-table-column label="发表时间" prop="createTime" width="170" align="center">
+          <template #default="scope">
+            <span>{{ scope.row.createTime || '-' }}</span>
+          </template>
+        </el-table-column>
 
         <el-table-column label="操作" width="220" align="center" :fixed="isMobile ? false : 'right'">
           <template #default="scope">
@@ -110,7 +192,13 @@
               >
                 拒绝
               </el-button>
-              <el-button type="danger" link icon="Delete" @click="handleDelete(scope.row)">
+              <el-button
+                  type="danger"
+                  link
+                  icon="Delete"
+                  :loading="deletingId === scope.row.id"
+                  @click="handleDelete(scope.row)"
+              >
                 删除
               </el-button>
             </template>
@@ -135,7 +223,13 @@
               >
                 驳回
               </el-button>
-              <el-button type="danger" link icon="Delete" @click="handleDelete(scope.row)">
+              <el-button
+                  type="danger"
+                  link
+                  icon="Delete"
+                  :loading="deletingId === scope.row.id"
+                  @click="handleDelete(scope.row)"
+              >
                 删除
               </el-button>
             </template>
@@ -150,7 +244,7 @@
             :page-sizes="[10, 20, 50]"
             layout="total, sizes, prev, pager, next, jumper"
             :total="total"
-            @size-change="getList"
+            @size-change="handleSizeChange"
             @current-change="getList"
         />
       </div>
@@ -160,16 +254,19 @@
 
 <script setup>
 import { ref, reactive, watch, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getCommentPageAPI, auditCommentAPI, deleteCommentAPI } from '@/api/comment'
+import { getCommentPageAPI, auditCommentAPI, deleteCommentAPI, batchDeleteCommentAPI } from '@/api/comment'
 import { useDevice } from '@/composables/useDevice'
 import { useTodoStore } from '@/store/todo'
 import { getOssHost, getAbsoluteUrl } from '@/utils/oss'
 
 const route = useRoute()
+const router = useRouter()
 const todoStore = useTodoStore()
 const { isMobile } = useDevice()
+
+const tableRef = ref(null)
 
 // 状态字典映射
 const statusMap = {
@@ -180,32 +277,67 @@ const statusMap = {
 
 const loading = ref(false)
 const auditingId = ref(null)
+const deletingId = ref(null)
 const batchAuditing = ref(false)
+const batchDeleting = ref(false)
 const selectedIds = ref([])
 const commentList = ref([])
 const total = ref(0)
-const ossHost = ref('')
+const expandedIds = reactive({})
 
 // 过滤参数
 const queryParams = reactive({
   current: 1,
   size: 10,
   status: null,
+  articleTitle: '',
   articleId: '',
   nickname: ''
 })
 
 const getAvatarUrl = (avatar) => getAbsoluteUrl(avatar)
+const getRowIndex = (index) => (queryParams.current - 1) * queryParams.size + index + 1
+
+const goToArticle = (articleId) => {
+  if (!articleId) return
+  router.push({
+    path: '/article/create',
+    query: { id: articleId }
+  })
+}
+
+const isLongContent = (content) => {
+  if (!content) return false
+  return content.length > 100 || content.split('\n').length > 3
+}
+
+const toggleExpand = (id) => {
+  expandedIds[id] = !expandedIds[id]
+}
 
 // 1. 加载分页数据
 const getList = async () => {
+  const rawArticleId = String(queryParams.articleId ?? '').trim()
+  if (rawArticleId && !/^\d+$/.test(rawArticleId)) {
+    ElMessage.warning('文章ID必须为纯数字')
+    return
+  }
+
   loading.value = true
   try {
-    const res = await getCommentPageAPI(queryParams)
-    commentList.value = res.records
-    total.value = res.total
+    const params = {
+      current: queryParams.current,
+      size: queryParams.size,
+      status: queryParams.status !== null && queryParams.status !== '' ? queryParams.status : undefined,
+      articleTitle: queryParams.articleTitle.trim() || undefined,
+      articleId: rawArticleId ? Number(rawArticleId) : undefined,
+      nickname: queryParams.nickname.trim() || undefined
+    }
+    const res = await getCommentPageAPI(params)
+    commentList.value = res?.records || []
+    total.value = res?.total || 0
   } catch (err) {
-    ElMessage.error('获取评论数据异常')
+    console.error('获取评论数据异常:', err)
   } finally {
     loading.value = false
   }
@@ -216,10 +348,21 @@ const handleQuery = () => {
   getList()
 }
 
+const handleSizeChange = () => {
+  queryParams.current = 1
+  getList()
+}
+
 const resetQuery = () => {
   queryParams.status = null
+  queryParams.articleTitle = ''
   queryParams.articleId = ''
   queryParams.nickname = ''
+  if (route.query.status !== undefined) {
+    const nextQuery = { ...route.query }
+    delete nextQuery.status
+    router.replace({ path: route.path, query: nextQuery })
+  }
   handleQuery()
 }
 
@@ -237,7 +380,7 @@ const handleAudit = async (id, targetStatus) => {
     await getList()
     todoStore.fetchTodoSummary()
   } catch (err) {
-    ElMessage.error('审批操作失败')
+    console.error('审批操作失败:', err)
   } finally {
     auditingId.value = null
   }
@@ -262,20 +405,22 @@ const handleBatchAudit = (targetStatus) => {
       await auditCommentAPI({ ids, status: targetStatus })
       ElMessage.success(`已批量${actionText} ${ids.length} 条评论`)
       selectedIds.value = []
+      tableRef.value?.clearSelection()
       await getList()
       todoStore.fetchTodoSummary()
     } catch (err) {
-      ElMessage.error(`批量${actionText}失败`)
+      console.error(`批量${actionText}失败:`, err)
     } finally {
       batchAuditing.value = false
     }
   }).catch(() => {})
 }
 
-// 3. 物理删除评论
+// 3. 物理删除单条评论
 const handleDelete = (row) => {
+  if (deletingId.value === row.id) return
   ElMessageBox.confirm(
-      `确定要永久删除用户【${row.nickname}】的这条评论吗？如果是父级评论，可能会导致下属回复一并断开或级联删除！`,
+      `确定要永久删除用户【${row.nickname || '匿名用户'}】的这条评论吗？如果是父级评论，可能会导致下属回复一并断开或级联删除！`,
       '高危警告',
       {
         confirmButtonText: '确定',
@@ -283,12 +428,52 @@ const handleDelete = (row) => {
         type: 'error'
       }
   ).then(async () => {
-    const res = await deleteCommentAPI(row.id)
+    deletingId.value = row.id
+    try {
+      await deleteCommentAPI(row.id)
+      ElMessage.success('物理删除成功')
+      if (commentList.value.length === 1 && queryParams.current > 1) {
+        queryParams.current--
+      }
+      await getList()
+      todoStore.fetchTodoSummary()
+    } catch (err) {
+      console.error('删除评论失败:', err)
+    } finally {
+      deletingId.value = null
+    }
+  }).catch(() => {})
+}
 
-    ElMessage.success('物理删除成功')
-    await getList()
-    todoStore.fetchTodoSummary()
-
+// 3.1 批量删除评论（级联删除下属子回复）
+const handleBatchDelete = () => {
+  const ids = [...selectedIds.value]
+  if (ids.length === 0 || batchDeleting.value) return
+  ElMessageBox.confirm(
+      `确定要永久删除选中的 ${ids.length} 条评论吗？包含父级评论时将同步级联删除其下属子回复，此操作不可撤销！`,
+      '批量删除确认',
+      {
+        confirmButtonText: '确定批量删除',
+        cancelButtonText: '取消',
+        type: 'error'
+      }
+  ).then(async () => {
+    batchDeleting.value = true
+    try {
+      await batchDeleteCommentAPI(ids)
+      ElMessage.success(`已批量删除 ${ids.length} 条评论`)
+      selectedIds.value = []
+      tableRef.value?.clearSelection()
+      if (commentList.value.length === ids.length && queryParams.current > 1) {
+        queryParams.current--
+      }
+      await getList()
+      todoStore.fetchTodoSummary()
+    } catch (err) {
+      console.error('批量删除评论失败:', err)
+    } finally {
+      batchDeleting.value = false
+    }
   }).catch(() => {})
 }
 
@@ -315,18 +500,18 @@ watch(
 
 onMounted(async () => {
   syncStatusFromQuery()
-  await getList()
   try {
-    ossHost.value = await getOssHost()
+    await getOssHost()
   } catch (e) {
     console.error('加载OSS上传域失败:', e)
   }
+  await getList()
 })
 </script>
 
 <style scoped>
 .app-container {
-  padding: 20px;
+  padding: 16px;
   background-color: var(--el-bg-color-page);
   min-height: calc(100vh - 84px);
 }
@@ -334,19 +519,66 @@ onMounted(async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
   margin-bottom: 14px;
+}
+.left-btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.left-btn-group :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+.user-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.user-avatar {
+  flex-shrink: 0;
+}
+.user-nickname {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.article-title-link {
+  display: inline-block;
+  max-width: 100%;
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: left;
+  word-break: break-word;
+}
+.deleted-article-text {
+  color: var(--el-text-color-placeholder);
+  font-size: 13px;
 }
 .comment-content-text {
   color: var(--el-text-color-regular);
   font-size: 14px;
-  white-space: pre-wrap; /* 保持评论换行格式 */
-  word-break: break-all;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
-/* 🎨 仅放在表格卡片内部的右下角 */
+.comment-content-text.is-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.expand-toggle-btn {
+  padding: 2px 0 0;
+  height: auto;
+  font-size: 12px;
+}
 .pagination-container-flex {
   display: flex;
-  justify-content: flex-end; /* 水平方向：靠最右对齐 */
-  margin-top: 20px;          /* 与上方表格拉开 20px 的视觉安全间距 */
-  padding-bottom: 10px;      /* 距离卡片最底部留出 10px 呼吸空间 */
+  justify-content: flex-end;
+  margin-top: 20px;
+  padding-bottom: 6px;
 }
 </style>

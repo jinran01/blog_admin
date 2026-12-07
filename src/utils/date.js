@@ -5,7 +5,7 @@ const pad2 = (n) => String(n).padStart(2, '0')
 /**
  * 将 ISO-8601 时间字符串统一格式化为 YYYY-MM-DD HH:mm:ss（去掉 T 及多余毫秒）
  * - 本地无时区时间（如 Spring Boot LocalDateTime: 2026-12-04T18:30:00）直接替换 T 为空格
- * - 带 Z 的 UTC 时间自动转换为浏览器本地时区
+ * - 带时区偏移（Z 或 +08:00 / -05:00 等）自动转换为浏览器本地时区
  */
 export const formatDateTime = (value) => {
     if (typeof value !== 'string') return value
@@ -13,7 +13,7 @@ export const formatDateTime = (value) => {
     if (!match) return value
 
     const [, datePart, timePart, tz] = match
-    if (tz === 'Z') {
+    if (tz) {
         const d = new Date(value)
         if (!Number.isNaN(d.getTime())) {
             return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`

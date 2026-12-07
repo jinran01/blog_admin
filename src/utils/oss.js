@@ -1,4 +1,3 @@
-import SparkMD5 from 'spark-md5'
 import { getOSSSignatureAPI } from '@/api/system'
 import { checkOssFileAPI, recordOssFileAPI } from '@/api/oss'
 import { useAppStore } from '@/store/app'
@@ -40,9 +39,10 @@ const getMd5Worker = () => {
 }
 
 /**
- * 主线程降级版分片 MD5 计算（每片让出宏任务，避免长时间锁死 UI）
+ * 主线程降级版分片 MD5 计算（按需动态加载 spark-md5，避免主包与 Worker 重复打包）
  */
-const computeFileMd5Fallback = (file) => {
+const computeFileMd5Fallback = async (file) => {
+    const { default: SparkMD5 } = await import('spark-md5')
     return new Promise((resolve, reject) => {
         const chunks = Math.ceil(file.size / MD5_CHUNK_SIZE) || 1
         let currentChunk = 0

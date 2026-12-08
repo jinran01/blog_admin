@@ -263,6 +263,7 @@ import { getOssHost, getAbsoluteUrl } from '@/utils/oss'
 
 const route = useRoute()
 const router = useRouter()
+const pagePath = route.path
 const todoStore = useTodoStore()
 const { isMobile } = useDevice()
 
@@ -492,6 +493,7 @@ const syncStatusFromQuery = () => {
 watch(
   () => route.query.status,
   () => {
+    if (route.path !== pagePath) return
     if (syncStatusFromQuery()) {
       getList()
     }

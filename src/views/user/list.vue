@@ -416,7 +416,14 @@ const dialogTitle = ref('')
 const resetSubmitLoading = ref(false)
 
 const currentUserId = computed(() => userStore.userInfo?.id)
-const isCurrentUser = (row) => currentUserId.value != null && Number(row?.id) === Number(currentUserId.value)
+const currentUsername = computed(() => userStore.userInfo?.username)
+const isCurrentUser = (row) => {
+  if (!row) return false
+  if (currentUserId.value != null && row.id != null) {
+    return Number(row.id) === Number(currentUserId.value)
+  }
+  return !!currentUsername.value && row.username === currentUsername.value
+}
 
 const defaultAvatar = 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'
 

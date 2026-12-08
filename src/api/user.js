@@ -126,6 +126,18 @@ export function updatePasswordAPI(data) {
 }
 
 /**
+ * 第三方登录用户首次设置登录账号与初始密码（免原密码）
+ * @param {Object} data { username?: string, newPassword: string }
+ */
+export function setupInitialCredentialsAPI(data) {
+    return request({
+        url: '/sys/user/profile/credentials',
+        method: 'post',
+        data
+    })
+}
+
+/**
  * 发送换绑/绑定邮箱验证码（6位数字，60s频控，5分钟有效）
  * @param {String} email 目标新邮箱
  */

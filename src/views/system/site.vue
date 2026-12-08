@@ -390,6 +390,7 @@ import {
 } from '@element-plus/icons-vue'
 import { getConfig, saveConfig } from '@/api/system.js'
 import { getAbsoluteUrl, uploadToOSS } from '@/utils/oss'
+import { doneProgress } from '@/utils/progress'
 import OssImagePicker from '@/components/OssImagePicker.vue'
 
 const configFormRef = ref(null)
@@ -621,6 +622,7 @@ onBeforeRouteLeave(async () => {
     )
     return true
   } catch {
+    doneProgress()
     return false
   }
 })

@@ -27,11 +27,14 @@ const showErrorMessage = (msg) => {
     ElMessage.error(msg);
 };
 
-// 判断是否为登录/认证类接口（返回 401 属于认证失败，而非 Token 过期）
-const isAuthEndpoint = (config) => {
+// 判断是否为登录接口（不附带旧 Token，返回 401 属于账密校验失败）
+const isLoginEndpoint = (config) => {
     const url = config?.url || '';
-    return config?.skipAuthHandler === true || url.includes('/sys/login');
+    return url.includes('/sys/login');
 };
+
+// 判断是否跳过全局 401 重定向与错误弹窗（如退出登录 /sys/logout 仍需携带 Token 注销服务端会话）
+const shouldSkipAuthHandler = (config) => config?.skipAuthHandler === true;
 
 // 统一的登录态失效处理
 const handleUnauthorized = (msg) => {
@@ -68,7 +71,7 @@ const handleUnauthorized = (msg) => {
 service.interceptors.request.use(
     (config) => {
         const token = localStorage.getItem('blog_token');
-        if (token && !isAuthEndpoint(config)) {
+        if (token && !isLoginEndpoint(config)) {
             config.headers['Authorization'] = token;
         }
         return config;
@@ -93,7 +96,10 @@ service.interceptors.response.use(
 
         // 业务码 401 处理
         if (res.code === 401) {
-            if (isAuthEndpoint(response.config)) {
+            if (shouldSkipAuthHandler(response.config)) {
+                return Promise.reject(new Error(res.message || '未授权'));
+            }
+            if (isLoginEndpoint(response.config)) {
                 showErrorMessage(res.message || '用户名或密码错误');
             } else {
                 handleUnauthorized(res.message);
@@ -101,11 +107,17 @@ service.interceptors.response.use(
             return Promise.reject(new Error(res.message || '未授权'));
         }
 
-        showErrorMessage(res.message || '系统业务逻辑错误');
+        if (!shouldSkipAuthHandler(response.config)) {
+            showErrorMessage(res.message || '系统业务逻辑错误');
+        }
         return Promise.reject(new Error(res.message || 'Error'));
     },
     (error) => {
         if (axios.isCancel(error)) {
+            return Promise.reject(error);
+        }
+
+        if (shouldSkipAuthHandler(error.config)) {
             return Promise.reject(error);
         }
 
@@ -115,7 +127,7 @@ service.interceptors.response.use(
 
             switch (status) {
                 case 401:
-                    if (isAuthEndpoint(error.config)) {
+                    if (isLoginEndpoint(error.config)) {
                         showErrorMessage(errMsg || '用户名或密码错误');
                     } else {
                         handleUnauthorized(errMsg);

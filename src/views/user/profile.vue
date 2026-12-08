@@ -74,9 +74,14 @@
                   class="settings-form"
               >
                 <el-form-item label="登录账号" prop="username">
-                  <!-- 登录名作为唯一主体标示，禁止修改 -->
                   <el-input v-model="userForm.username" disabled class="disabled-field-input" />
-                  <p class="form-item-hint">系统登录凭证，具有全局唯一性，不允许自主变更。</p>
+                  <p v-if="!userForm.hasPassword" class="form-item-hint">
+                    当前为第三方快捷登录账号，尚未设置本地密码。
+                    <el-button type="primary" link size="small" @click="activeTab = 'security'">
+                      前往设置登录账号与密码
+                    </el-button>
+                  </p>
+                  <p v-else class="form-item-hint">系统登录凭证，具有全局唯一性，不允许自主变更。</p>
                 </el-form-item>
 
                 <el-row :gutter="20">
@@ -119,9 +124,72 @@
               </el-form>
             </el-tab-pane>
 
-            <!-- 标签页 2：安全设置密码修改 -->
-            <el-tab-pane label="修改密码" name="security">
+            <!-- 标签页 2：安全设置（按 hasPassword 分支渲染） -->
+            <el-tab-pane :label="userForm.hasPassword ? '修改密码' : '设置账号与密码'" name="security">
+              <!-- 分支 A：第三方快捷登录用户首次设置登录账号与初始密码 -->
+              <template v-if="!userForm.hasPassword">
+                <el-alert
+                    type="info"
+                    :closable="false"
+                    show-icon
+                    class="credentials-alert"
+                    title="您当前通过第三方快捷登录，设置登录账号和密码后，也可直接使用用户名/邮箱 + 密码登录"
+                    description="修改用户名后，原 QQ / GitHub 一键登录仍绑定同一账号，不会丢失任何历史数据。"
+                />
+
+                <el-form
+                    ref="credentialsFormRef"
+                    :model="credentialsForm"
+                    :rules="credentialsRules"
+                    label-position="top"
+                    class="settings-form"
+                    @submit.prevent="handleSetupCredentials"
+                >
+                  <el-form-item label="登录用户名（可选修改）" prop="username">
+                    <el-input
+                        v-model="credentialsForm.username"
+                        placeholder="留空则保留当前用户名"
+                        maxlength="32"
+                        clearable
+                    />
+                    <p class="form-item-hint">4~32 位字母、数字、下划线或短横线，仅首次设置密码时可自定义修改。</p>
+                  </el-form-item>
+
+                  <el-form-item label="设置登录密码" prop="newPassword" required>
+                    <el-input
+                        v-model="credentialsForm.newPassword"
+                        type="password"
+                        show-password
+                        placeholder="请输入登录密码（6~20 位）"
+                    />
+                  </el-form-item>
+
+                  <el-form-item label="确认登录密码" prop="confirmPassword" required>
+                    <el-input
+                        v-model="credentialsForm.confirmPassword"
+                        type="password"
+                        show-password
+                        placeholder="请再次输入密码进行核对"
+                        @keyup.enter="handleSetupCredentials"
+                    />
+                  </el-form-item>
+
+                  <el-form-item class="form-submit-item">
+                    <el-button
+                        type="primary"
+                        :loading="submitLoading"
+                        class="save-profile-btn"
+                        @click="handleSetupCredentials"
+                    >
+                      保存登录账号与密码
+                    </el-button>
+                  </el-form-item>
+                </el-form>
+              </template>
+
+              <!-- 分支 B：已设密码用户的常规修改密码流程 -->
               <el-form
+                  v-else
                   ref="passwordFormRef"
                   :model="passwordForm"
                   :rules="passwordRules"
@@ -142,7 +210,7 @@
                       v-model="passwordForm.newPassword"
                       type="password"
                       show-password
-                      placeholder="请输入新的安全密码 (不少于6位)"
+                      placeholder="请输入新的安全密码 (6~20 位)"
                   />
                 </el-form-item>
 
@@ -246,6 +314,7 @@ import {
   getUserProfileAPI,
   updateProfileAPI,
   updatePasswordAPI,
+  setupInitialCredentialsAPI,
   sendEmailCodeAPI,
   updateProfileEmailAPI
 } from '@/api/user'
@@ -256,6 +325,7 @@ const userStore = useUserStore()
 
 const basicFormRef = ref(null)
 const passwordFormRef = ref(null)
+const credentialsFormRef = ref(null)
 const emailFormRef = ref(null)
 
 // 响应式状态控制
@@ -288,7 +358,15 @@ const userForm = reactive({
   email: '',
   avatar: '',
   roleName: '',
-  createTime: ''
+  createTime: '',
+  hasPassword: true
+})
+
+// 第三方快捷登录用户首次设置登录账号与初始密码表单
+const credentialsForm = reactive({
+  username: '',
+  newPassword: '',
+  confirmPassword: ''
 })
 
 // 安全密码表单
@@ -342,6 +420,41 @@ const validateConfirmPassword = (rule, value, callback) => {
     callback()
   }
 };
+
+const validateCredentialsUsername = (rule, value, callback) => {
+  const trimmed = (value || '').trim()
+  // 留空或保持与当前用户名一致时，不强制改名，由后端保留原用户名
+  if (!trimmed || trimmed === userForm.username) {
+    callback()
+  } else if (!/^[a-zA-Z0-9_-]{4,32}$/.test(trimmed)) {
+    callback(new Error('用户名需为 4~32 位字母、数字、下划线或短横线'))
+  } else {
+    callback()
+  }
+}
+
+const validateCredentialsConfirmPassword = (rule, value, callback) => {
+  if (!value) {
+    callback(new Error('请再次输入密码进行确认'))
+  } else if (value !== credentialsForm.newPassword) {
+    callback(new Error('两次输入的密码不一致，请仔细核对'))
+  } else {
+    callback()
+  }
+}
+
+const credentialsRules = reactive({
+  username: [
+    { validator: validateCredentialsUsername, trigger: 'blur' }
+  ],
+  newPassword: [
+    { required: true, message: '请输入登录密码', trigger: 'blur' },
+    { min: 6, max: 20, message: '密码长度应在 6 至 20 个字符之间', trigger: 'blur' }
+  ],
+  confirmPassword: [
+    { required: true, validator: validateCredentialsConfirmPassword, trigger: 'blur' }
+  ]
+})
 
 const passwordRules = reactive({
   oldPassword: [
@@ -481,7 +594,37 @@ const handleSaveProfile = () => {
   })
 }
 
-// 2. 修改密码提交
+// 2. 第三方用户首次设置登录账号与初始密码
+const handleSetupCredentials = () => {
+  if (!credentialsFormRef.value || submitLoading.value) return
+  credentialsFormRef.value.validate(async (valid) => {
+    if (!valid) return
+    submitLoading.value = true
+    try {
+      const trimmedUsername = (credentialsForm.username || '').trim()
+      const payload = {
+        newPassword: credentialsForm.newPassword
+      }
+      if (trimmedUsername && trimmedUsername !== userForm.username) {
+        payload.username = trimmedUsername
+      }
+
+      await setupInitialCredentialsAPI(payload)
+      ElMessage.success('设置成功，您现在也可使用用户名/邮箱 + 密码登录')
+
+      credentialsForm.newPassword = ''
+      credentialsForm.confirmPassword = ''
+      await fetchUserProfile()
+      syncLocalUserInfo()
+    } catch (error) {
+      console.error('首次设置登录凭证失败:', error)
+    } finally {
+      submitLoading.value = false
+    }
+  })
+}
+
+// 3. 修改密码提交
 const handleSavePassword = () => {
   if (!passwordFormRef.value) return
   passwordFormRef.value.validate(async (valid) => {
@@ -538,6 +681,10 @@ const fetchUserProfile = async () => {
   try {
     const res = await getUserProfileAPI()
     Object.assign(userForm, res)
+    userForm.hasPassword = res?.hasPassword !== false
+    if (!userForm.hasPassword) {
+      credentialsForm.username = userForm.username || ''
+    }
   } catch (error) {
     console.error('获取个人资料失败:', error)
     // 降级兜底：从 Store 中拉取缓存信息，防止接口挂了页面空白
@@ -715,6 +862,11 @@ onUnmounted(() => {
   font-weight: 600;
   padding: 0 24px;
   height: 48px;
+}
+
+.credentials-alert {
+  margin-top: 16px;
+  border-radius: 10px;
 }
 
 .settings-form {

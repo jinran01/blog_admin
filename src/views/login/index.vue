@@ -89,7 +89,7 @@
 
         <header class="card-header">
           <h2 class="card-title">欢迎回来</h2>
-          <p class="card-subtitle">请输入管理员账号与密码以进入后台</p>
+          <p class="card-subtitle">请输入用户名或已绑定邮箱与密码以进入后台</p>
         </header>
 
         <el-form
@@ -103,7 +103,7 @@
           <el-form-item label="登录账号" prop="username">
             <el-input
               v-model="loginForm.username"
-              placeholder="请输入登录账号"
+              placeholder="请输入用户名或已绑定邮箱"
               :prefix-icon="User"
               size="large"
               autocomplete="username"
@@ -167,8 +167,8 @@ const loginForm = reactive({
 
 const loginRules = reactive({
   username: [
-    { required: true, message: '请输入登录账号', trigger: 'blur' },
-    { min: 3, max: 20, message: '账号长度需在 3 至 20 个字符之间', trigger: 'blur' }
+    { required: true, message: '请输入用户名或已绑定邮箱', trigger: 'blur' },
+    { min: 3, max: 100, message: '登录账号长度需在 3 至 100 个字符之间', trigger: 'blur' }
   ],
   password: [
     { required: true, message: '请输入登录密码', trigger: 'blur' },
@@ -182,10 +182,14 @@ const handleLogin = () => {
     if (!valid) return
     try {
       loading.value = true
-      const res = await loginAPI(loginForm)
+      const res = await loginAPI({
+        username: loginForm.username.trim(),
+        password: loginForm.password
+      })
 
       userStore.setToken(res.token)
       userStore.setUserInfo({
+        id: res.id ?? res.userId ?? null,
         username: res.username,
         nickname: res.nickname,
         avatar: res.avatar

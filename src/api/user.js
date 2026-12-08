@@ -78,6 +78,18 @@ export function changeUserStatusAPI(id, status) {
         method: 'put',
     })
 }
+
+/**
+ * 管理员强制踢出指定用户的在线会话（Sa-Token kickout）
+ * @param {Number} id 目标用户ID
+ * @returns {Promise<Boolean>}
+ */
+export function kickoutUserAPI(id) {
+    return request({
+        url: `/sys/user/${id}/kickout`,
+        method: 'post'
+    })
+}
 /**
  * 获取当前登录用户的详细个人资料
  * @returns {Promise<Object>} 用户详细资料

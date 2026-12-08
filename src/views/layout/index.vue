@@ -220,6 +220,7 @@ import { useTodoStore } from '@/store/todo'
 import { ElMessage } from 'element-plus'
 import { Fold, Expand, ArrowDown, FullScreen, Moon, Sunny, Promotion, Bell, Refresh, ChatDotRound, Link, Document, Message } from '@element-plus/icons-vue'
 import { getConfig } from '@/api/system'
+import { logoutAPI } from '@/api/auth'
 import { useDevice } from '@/composables/useDevice'
 import { getAbsoluteUrl } from '@/utils/oss'
 import SidebarMenuItem from './components/SidebarMenuItem.vue'
@@ -441,12 +442,24 @@ const handleMobileMenuSelect = () => {
   mobileMenuVisible.value = false
 }
 
-const handleCommand = (command) => {
+let isLoggingOut = false
+const handleCommand = async (command) => {
   if (command === 'logout') {
-    userStore.clearAuth()
-    resetDynamicRoutes()
-    ElMessage.success('已成功退出登录')
-    router.push('/login')
+    if (isLoggingOut) return
+    isLoggingOut = true
+    try {
+      await logoutAPI()
+    } catch (error) {
+      console.warn('调用服务端登出接口失败，继续清理本地会话:', error)
+    } finally {
+      todoStore.resetTodo()
+      tabsStore.resetTabs()
+      userStore.clearAuth()
+      resetDynamicRoutes()
+      isLoggingOut = false
+      ElMessage.success('已成功退出登录')
+      router.replace('/login')
+    }
   } else if (command === 'profile') {
     router.push('/user/profile')
   }

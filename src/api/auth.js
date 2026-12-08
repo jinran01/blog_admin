@@ -12,3 +12,15 @@ export function loginAPI(data) {
         data: data
     });
 }
+
+/**
+ * 退出登录（注销服务端 Sa-Token 会话）
+ * @returns Promise 对象
+ */
+export function logoutAPI() {
+    return request({
+        url: '/sys/logout',
+        method: 'post',
+        skipAuthHandler: true
+    });
+}

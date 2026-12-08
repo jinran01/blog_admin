@@ -35,18 +35,7 @@ export function saveOrUpdatePermissionAPI(data) {
         data
     })
 }
-/**
- * 🎯 升级重构：为指定角色重新保存分配权限资源树配置
- * @param {Number} roleId 角色ID
- * @param {Array} permissionIds 已勾选的权限 ID 集合 (含半选父级ID)
- */
-export function saveRolePermissionsAPI(roleId, permissionIds) {
-    return request({
-        url: `/sys/role/permission/${roleId}`,
-        method: 'post',
-        data: permissionIds
-    })
-}
+
 /**
  * 根据 ID 级联删除权限节点
  * @param {Number} id 权限ID

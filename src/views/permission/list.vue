@@ -18,20 +18,46 @@
               v-model="queryParams.permissionCode"
               placeholder="如：system:user:query"
               clearable
-              style="width: 220px"
+              style="width: 190px"
               @keyup.enter="handleQuery"
           />
         </el-form-item>
 
+        <el-form-item label="接口路径" prop="uri">
+          <el-input
+              v-model="queryParams.uri"
+              placeholder="如：/article、/sys/oss"
+              clearable
+              style="width: 190px"
+              @keyup.enter="handleQuery"
+          />
+        </el-form-item>
+
+        <el-form-item label="请求方式" prop="method">
+          <el-select
+              v-model="queryParams.method"
+              placeholder="全部方式"
+              clearable
+              style="width: 130px"
+              @change="handleQuery"
+          >
+            <el-option label="GET" value="GET" />
+            <el-option label="POST" value="POST" />
+            <el-option label="PUT" value="PUT" />
+            <el-option label="DELETE" value="DELETE" />
+            <el-option label="全部 (*)" value="*" />
+          </el-select>
+        </el-form-item>
+
         <el-form-item>
-          <el-button type="primary" :icon="Search" class="action-btn" @click="handleQuery">检索</el-button>
+          <el-button type="primary" :icon="Search" class="action-btn" @click="handleQuery">搜索</el-button>
           <el-button :icon="Refresh" class="action-btn" @click="resetQuery">重置</el-button>
         </el-form-item>
       </el-form>
     </el-card>
 
     <!-- 工具栏与树形展示数据表格 -->
-    <el-card class="table-card" shadow="never" style="margin-top: 16px">
+    <el-card class="table-card" shadow="never" style="margin-top: 15px">
       <div class="table-toolbar">
         <div class="left-btn-group">
           <el-button
@@ -47,11 +73,12 @@
           </el-button>
         </div>
         <div class="right-btn-group">
-          <el-button :icon="Refresh" circle @click="fetchPermissionTree" />
+          <el-tooltip content="刷新权限树" placement="top">
+            <el-button :icon="Refresh" circle :loading="loading" @click="fetchPermissionTree" />
+          </el-tooltip>
         </div>
       </div>
 
-      <!-- 💡 树形表格核心： row-key="id" 自关联 Children 结构无级嵌套列表 -->
       <el-table
           v-if="refreshTable"
           v-loading="loading"
@@ -70,11 +97,10 @@
 
         <el-table-column label="权限唯一标识" prop="permissionCode" min-width="180" :show-overflow-tooltip="true">
           <template #default="{ row }">
-            <span class="code-text select-all" title="双击一键选中全部">{{ row.permissionCode }}</span>
+            <span class="code-text select-all" title="点击可选中复制">{{ row.permissionCode }}</span>
           </template>
         </el-table-column>
 
-        <!-- 🎯 新增展示：后端 API 请求拦截路径 -->
         <el-table-column label="接口请求路径" prop="uri" min-width="200" :show-overflow-tooltip="true">
           <template #default="{ row }">
             <span class="uri-text monospace-font" v-if="row.uri">{{ row.uri }}</span>
@@ -82,7 +108,6 @@
           </template>
         </el-table-column>
 
-        <!-- 🎯 新增展示：炫酷色彩高亮 HTTP Method 区分 -->
         <el-table-column label="请求方式" prop="method" width="100" align="center">
           <template #default="{ row }">
             <el-tag :type="getMethodTagType(row.method)" effect="dark" size="small" class="method-tag">
@@ -98,7 +123,11 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="创建时间" prop="createTime" width="160" align="center" />
+        <el-table-column label="创建时间" prop="createTime" width="170" align="center">
+          <template #default="{ row }">
+            <span>{{ row.createTime || '-' }}</span>
+          </template>
+        </el-table-column>
 
         <!-- 动作操作栏 -->
         <el-table-column label="操作" width="220" align="center" :fixed="isMobile ? false : 'right'">
@@ -109,7 +138,13 @@
             <el-button type="warning" link :icon="Edit" @click="handleEditPermission(row)">
               编辑
             </el-button>
-            <el-button type="danger" link :icon="Delete" @click="handleDeletePermission(row)">
+            <el-button
+                type="danger"
+                link
+                :icon="Delete"
+                :loading="deletingId === row.id"
+                @click="handleDeletePermission(row)"
+            >
               删除
             </el-button>
           </template>
@@ -139,8 +174,8 @@
             <el-form-item label="上级权限节点" prop="parentId">
               <el-tree-select
                   v-model="permissionForm.parentId"
-                  :data="parentPermissionOptions"
-                  :props="{ value: 'id', label: 'name', children: 'children' }"
+                  :data="selectableParentPermissionOptions"
+                  :props="{ value: 'id', label: 'name', children: 'children', disabled: 'disabled' }"
                   value-key="id"
                   placeholder="请选择上级节点 (留空则代表创建顶级权限)"
                   check-strictly
@@ -164,14 +199,14 @@
             </el-form-item>
           </el-col>
 
-          <!-- 🎯 新增配置：请求路径 -->
+          <!-- 请求路径 -->
           <el-col :xs="24" :sm="14">
             <el-form-item label="接口请求路径" prop="uri" required>
               <el-input v-model="permissionForm.uri" placeholder="如：/article/* (支持双星通配符)" maxlength="255" />
             </el-form-item>
           </el-col>
 
-          <!-- 🎯 新增配置：请求方法 -->
+          <!-- 请求方法 -->
           <el-col :xs="24" :sm="10">
             <el-form-item label="请求方式" prop="method">
               <el-select v-model="permissionForm.method" placeholder="不限制 (*)" style="width: 100%">
@@ -210,11 +245,9 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, nextTick, h } from 'vue'
+import { ref, reactive, computed, onMounted, nextTick, h } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, Plus, Edit, Delete, Sort } from '@element-plus/icons-vue'
-
-// 导入对应的新版自关联接口
 import {
   getPermissionTreeAPI,
   getParentPermissionTreeAPI,
@@ -230,6 +263,7 @@ const permissionFormRef = ref(null)
 
 // 响应式核心状态
 const loading = ref(false)
+const deletingId = ref(null)
 const submitLoading = ref(false)
 const permissionTreeList = ref([])
 const parentPermissionOptions = ref([])
@@ -239,7 +273,9 @@ const refreshTable = ref(true)
 // 查询检索条件
 const queryParams = reactive({
   name: '',
-  permissionCode: ''
+  permissionCode: '',
+  uri: '',
+  method: ''
 })
 
 // 弹框表单数据
@@ -255,7 +291,26 @@ const permissionForm = reactive({
   description: ''
 })
 
-// 表单前端规则验证 (完美对应 tb_permission 长度约束)
+// 编辑时递归禁用当前节点及其所有后代节点，防止环形引用
+const markDisabledSelfAndChildren = (nodes = [], targetId, parentDisabled = false) => {
+  return nodes.map((node) => {
+    const disabled = parentDisabled || node.id === targetId
+    return {
+      ...node,
+      disabled,
+      children: Array.isArray(node.children) && node.children.length > 0
+        ? markDisabledSelfAndChildren(node.children, targetId, disabled)
+        : node.children
+    }
+  })
+}
+
+const selectableParentPermissionOptions = computed(() => {
+  if (permissionForm.id == null) return parentPermissionOptions.value
+  return markDisabledSelfAndChildren(parentPermissionOptions.value, permissionForm.id)
+})
+
+// 表单验证规则
 const permissionRules = reactive({
   name: [
     { required: true, message: '请输入权限展示名称', trigger: 'blur' },
@@ -271,14 +326,30 @@ const permissionRules = reactive({
   ]
 })
 
-// ================== 🎯 核心数据加载 ==================
+const setTableExpanded = (expanded) => {
+  if (isExpandAll.value === expanded) return
+  refreshTable.value = false
+  isExpandAll.value = expanded
+  nextTick(() => {
+    refreshTable.value = true
+  })
+}
 
 // 加载多级嵌套权限树
 const fetchPermissionTree = async () => {
   loading.value = true
   try {
-    const res = await getPermissionTreeAPI(queryParams)
+    const params = {
+      name: queryParams.name.trim() || undefined,
+      permissionCode: queryParams.permissionCode.trim() || undefined,
+      uri: queryParams.uri.trim() || undefined,
+      method: queryParams.method || undefined
+    }
+    const res = await getPermissionTreeAPI(params)
     permissionTreeList.value = res || []
+    if (params.name || params.permissionCode || params.uri || params.method) {
+      setTableExpanded(true)
+    }
   } catch (error) {
     console.error('获取系统权限资源树失败:', error)
   } finally {
@@ -286,7 +357,6 @@ const fetchPermissionTree = async () => {
   }
 }
 
-// 加载供下拉树选择的数据源
 const fetchParentPermissionTree = async () => {
   try {
     const res = await getParentPermissionTreeAPI()
@@ -296,40 +366,36 @@ const fetchParentPermissionTree = async () => {
   }
 }
 
-// 检索查询
 const handleQuery = () => {
   fetchPermissionTree()
 }
 
-// 重置查询
 const resetQuery = () => {
   if (queryFormRef.value) {
     queryFormRef.value.resetFields()
   }
+  queryParams.name = ''
+  queryParams.permissionCode = ''
+  queryParams.uri = ''
+  queryParams.method = ''
   fetchPermissionTree()
 }
 
-// 折叠或展开所有嵌套树节点
 const toggleExpandAll = () => {
-  refreshTable.value = false
-  isExpandAll.value = !isExpandAll.value
-  nextTick(() => {
-    refreshTable.value = true
-  })
+  setTableExpanded(!isExpandAll.value)
 }
-
-// ================== 🎯 弹层增改操作 ==================
 
 // 打开新增权限弹框
 const handleAddPermission = async (parentRow) => {
   dialogTitle.value = '新增权限资源'
   await fetchParentPermissionTree()
 
+  const parentUri = (parentRow?.uri || '').trim()
   permissionForm.id = null
   permissionForm.parentId = parentRow ? parentRow.id : null
   permissionForm.name = ''
   permissionForm.permissionCode = ''
-  permissionForm.uri = parentRow ? `${parentRow.uri.replace(/\/\*\*$/, '')}/*` : '/**'
+  permissionForm.uri = parentUri ? `${parentUri.replace(/\/\*\*$/, '')}/*` : '/**'
   permissionForm.method = '*'
   permissionForm.description = ''
 
@@ -345,16 +411,16 @@ const handleEditPermission = async (row) => {
   permissionForm.parentId = row.parentId === 0 ? null : row.parentId
   permissionForm.name = row.name
   permissionForm.permissionCode = row.permissionCode
-  permissionForm.uri = row.uri
-  permissionForm.method = row.method
-  permissionForm.description = row.description
+  permissionForm.uri = row.uri || ''
+  permissionForm.method = row.method || '*'
+  permissionForm.description = row.description || ''
 
   dialogVisible.value = true
 }
 
-// 提交保存权限表单 (新增与更新合并)
+// 提交保存权限表单
 const submitPermissionForm = () => {
-  if (!permissionFormRef.value) return
+  if (!permissionFormRef.value || submitLoading.value) return
   permissionFormRef.value.validate(async (valid) => {
     if (valid) {
       submitLoading.value = true
@@ -376,9 +442,9 @@ const submitPermissionForm = () => {
   })
 }
 
-// ================== 🎯 物理深度递归删除 ==================
-
+// 物理深度递归删除
 const handleDeletePermission = (row) => {
+  if (deletingId.value === row.id) return
   ElMessageBox.confirm(
       h('div', null, [
         h('p', { style: 'margin: 0 0 10px 0;' }, `警告：确定要物理级联删除权限节点「${row.name}」吗？`),
@@ -391,19 +457,20 @@ const handleDeletePermission = (row) => {
         type: 'warning'
       }
   ).then(async () => {
+    deletingId.value = row.id
     try {
       await deletePermissionAPI(row.id)
       ElMessage.success('权限节点及其所有级联子权限已成功移除')
-      fetchPermissionTree()
+      await fetchPermissionTree()
     } catch (error) {
       console.error('物理级联删除权限失败:', error)
+    } finally {
+      deletingId.value = null
     }
   }).catch(() => {})
 }
 
-// ================== 🎨 属性高亮与转换器 ==================
-
-// HTTP 请求方式的炫酷色彩 Tags 过滤转换
+// HTTP 请求方式标签样式
 const getMethodTagType = (method) => {
   if (!method) return 'info'
   switch (method.toUpperCase()) {
@@ -412,20 +479,20 @@ const getMethodTagType = (method) => {
     case 'PUT': return 'warning'
     case 'DELETE': return 'danger'
     case '*': return 'info'
-    default: return ''
+    default: return 'info'
   }
 }
 
-// 挂载加载
 onMounted(() => {
   fetchPermissionTree()
 })
 </script>
 
 <style scoped>
-/* ================== 🌈 容器与布局美化 ================== */
 .permission-manager-container {
-  padding: 5px;
+  padding: 16px;
+  background-color: var(--el-bg-color-page);
+  min-height: calc(100vh - 84px);
 }
 
 .filter-card, .table-card {
@@ -438,10 +505,21 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
 }
 
-/* 按钮高科技微交互 */
+.left-btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.left-btn-group :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
 .action-btn {
   border-radius: 6px;
   font-weight: 500;
@@ -460,7 +538,6 @@ onMounted(() => {
   box-shadow: 0 6px 16px rgba(180, 83, 9, 0.28);
 }
 
-/* 科技风格组件路径、路由、Name 文本表示 */
 .code-text {
   font-family: monospace;
   font-size: 12px;
@@ -483,7 +560,7 @@ onMounted(() => {
 }
 
 .select-all {
-  user-select: all; /* 点击时可以便捷的一键全选复制，方便配置 */
+  user-select: all;
 }
 
 .text-placeholder {
@@ -495,20 +572,6 @@ onMounted(() => {
   font-weight: bold;
   border-radius: 4px;
   min-width: 60px;
-}
-
-.form-item-hint {
-  font-size: 11px;
-  color: var(--el-text-color-placeholder);
-  margin: 6px 0 0 0;
-  line-height: 1.4;
-}
-
-.form-item-hint code {
-  background-color: var(--el-fill-color-light);
-  padding: 1px 4px;
-  border-radius: 3px;
-  color: var(--el-color-danger);
 }
 
 .custom-dialog {

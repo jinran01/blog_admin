@@ -271,6 +271,51 @@
                 <div class="media-hint">支持 JPG / PNG / WebP / GIF，建议宽度 ≥ 1920px，不超过 5MB</div>
               </div>
             </el-form-item>
+
+            <el-divider style="margin: 16px 0;" />
+
+            <el-form-item label="留言板背景图" prop="messageBackgroundImage" style="margin-bottom: 0;">
+              <div class="media-uploader-wrapper" v-loading="messageBannerUploading" element-loading-text="正在上传...">
+                <div class="preview-banner-box" v-if="messageBannerPreviewUrl">
+                  <el-image
+                    :src="messageBannerPreviewUrl"
+                    :preview-src-list="[messageBannerPreviewUrl]"
+                    preview-teleported
+                    fit="cover"
+                    class="preview-img"
+                  />
+                </div>
+                <el-input
+                  v-model="configForm.messageBackgroundImage"
+                  placeholder="留空则前台默认沿用首页背景图"
+                  clearable
+                  style="margin-bottom: 10px;"
+                >
+                  <template #append>
+                    <el-button
+                      :icon="TopRight"
+                      :disabled="!messageBannerPreviewUrl"
+                      title="新窗口查看图片"
+                      @click="openExternalUrl(messageBannerPreviewUrl)"
+                    />
+                  </template>
+                </el-input>
+                <div class="media-action-row">
+                  <el-upload
+                    action="#"
+                    :show-file-list="false"
+                    :http-request="handleMessageBannerUpload"
+                    accept="image/*"
+                  >
+                    <el-button type="primary" plain size="small" :icon="Upload">上传背景图</el-button>
+                  </el-upload>
+                  <el-button size="small" :icon="Picture" @click="openImagePicker('messageBanner')">
+                    从素材库选择
+                  </el-button>
+                </div>
+                <div class="media-hint">单独配置留言板背景图（支持 JPG / PNG / WebP / GIF，不超过 5MB）</div>
+              </div>
+            </el-form-item>
           </el-card>
 
           <el-card class="config-card" shadow="never" style="margin-top: 16px;">
@@ -300,6 +345,32 @@
               <el-form-item prop="siteStatus" label-width="0" class="switch-form-item">
                 <el-switch v-model="configForm.siteStatus" active-value="1" inactive-value="0" />
               </el-form-item>
+            </div>
+
+            <!-- 维护模式时间配置（仅在关闭站点进入维护模式时展开） -->
+            <div v-if="configForm.siteStatus === '0'" class="maintenance-time-panel">
+              <el-form-item label="维护开始时间" prop="maintenanceStartTime">
+                <el-date-picker
+                  v-model="configForm.maintenanceStartTime"
+                  type="datetime"
+                  value-format="YYYY-MM-DD HH:mm:ss"
+                  placeholder="留空则保存时自动记录当前时间"
+                  clearable
+                  style="width: 100%"
+                />
+              </el-form-item>
+
+              <el-form-item label="预计恢复时间" prop="maintenanceEndTime" style="margin-bottom: 0;">
+                <el-date-picker
+                  v-model="configForm.maintenanceEndTime"
+                  type="datetime"
+                  value-format="YYYY-MM-DD HH:mm:ss"
+                  placeholder="选择预计恢复时间（可选）"
+                  clearable
+                  style="width: 100%"
+                />
+              </el-form-item>
+              <div class="media-hint">切回正常运行并保存后，后端会自动清空维护时间记录</div>
             </div>
 
             <el-divider style="margin: 14px 0;" />
@@ -366,7 +437,7 @@
     <!-- 云端 OSS 素材库选择器 -->
     <OssImagePicker
       v-model="imagePickerVisible"
-      :title="imagePickerMode === 'logo' ? '从素材库选择站点图标' : '从素材库选择首页背景图'"
+      :title="imagePickerTitle"
       @select="handleImagePicked"
     />
   </div>
@@ -398,9 +469,15 @@ const loading = ref(false)
 const submitLoading = ref(false)
 const logoUploading = ref(false)
 const bannerUploading = ref(false)
+const messageBannerUploading = ref(false)
 
 const imagePickerVisible = ref(false)
-const imagePickerMode = ref('logo') // 'logo' | 'banner'
+const imagePickerMode = ref('logo') // 'logo' | 'banner' | 'messageBanner'
+const imagePickerTitle = computed(() => {
+  if (imagePickerMode.value === 'logo') return '从素材库选择站点图标'
+  if (imagePickerMode.value === 'messageBanner') return '从素材库选择留言板背景图'
+  return '从素材库选择首页背景图'
+})
 
 const ALLOWED_LOGO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon']
 const ALLOWED_BANNER_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
@@ -416,9 +493,12 @@ const configForm = reactive({
   seoDescription: '',
   siteLogo: '',
   homeBackgroundImage: '',
+  messageBackgroundImage: '',
   enableNotice: '1',
   noticeContent: '',
   siteStatus: '1',
+  maintenanceStartTime: '',
+  maintenanceEndTime: '',
   showChatWidget: '1',
   enableReward: '1',
   allowRegister: '1',
@@ -437,6 +517,20 @@ const hasUnsavedChanges = computed(() => {
 
 const logoPreviewUrl = computed(() => getAbsoluteUrl(configForm.siteLogo))
 const bannerPreviewUrl = computed(() => getAbsoluteUrl(configForm.homeBackgroundImage))
+const messageBannerPreviewUrl = computed(() => getAbsoluteUrl(configForm.messageBackgroundImage))
+
+const validateMaintenanceEndTime = (rule, value, callback) => {
+  if (
+    configForm.siteStatus === '0' &&
+    value &&
+    configForm.maintenanceStartTime &&
+    value <= configForm.maintenanceStartTime
+  ) {
+    callback(new Error('预计恢复时间需晚于维护开始时间'))
+  } else {
+    callback()
+  }
+}
 
 const configRules = reactive({
   siteName: [{ required: true, message: '站点名称不能为空', trigger: 'blur' }],
@@ -444,7 +538,8 @@ const configRules = reactive({
     { required: true, message: '站点访问域名不能为空', trigger: 'blur' },
     { type: 'url', message: '请输入合法有效的 URL 地址', trigger: 'blur' }
   ],
-  adminEmail: [{ type: 'email', message: '请输入正确的电子邮箱格式', trigger: 'blur' }]
+  adminEmail: [{ type: 'email', message: '请输入正确的电子邮箱格式', trigger: 'blur' }],
+  maintenanceEndTime: [{ validator: validateMaintenanceEndTime, trigger: 'change' }]
 })
 
 const validateImage = (file, allowedTypes, maxSizeMB) => {
@@ -475,6 +570,9 @@ const handleImagePicked = (result) => {
   if (imagePickerMode.value === 'logo') {
     configForm.siteLogo = pickedUrl
     ElMessage.success('已从素材库选用站点图标')
+  } else if (imagePickerMode.value === 'messageBanner') {
+    configForm.messageBackgroundImage = pickedUrl
+    ElMessage.success('已从素材库选用留言板背景图')
   } else {
     configForm.homeBackgroundImage = pickedUrl
     ElMessage.success('已从素材库选用首页背景图')
@@ -514,6 +612,24 @@ const handleBannerUpload = async (options) => {
     ElMessage.error('背景图上传至 OSS 失败')
   } finally {
     bannerUploading.value = false
+  }
+}
+
+// 处理留言板背景大图上传与回显
+const handleMessageBannerUpload = async (options) => {
+  if (!validateImage(options.file, ALLOWED_BANNER_TYPES, 5)) return
+  messageBannerUploading.value = true
+  try {
+    const { url: imgUrl } = await uploadToOSS(options.file, 'image')
+    if (imgUrl) {
+      configForm.messageBackgroundImage = imgUrl
+      ElMessage.success('留言板背景图上传成功')
+    }
+  } catch (error) {
+    console.error('留言板背景图上传失败:', error)
+    ElMessage.error('留言板背景图上传至 OSS 失败')
+  } finally {
+    messageBannerUploading.value = false
   }
 }
 
@@ -562,7 +678,8 @@ const submitConfigForm = () => {
     submitLoading.value = true
     try {
       await saveConfig(configForm)
-      initialSnapshot.value = serializeConfig()
+      // 回拉一次最新配置，确保后端自动生成的维护开始时间或切回正常后清空的字段实时同步
+      await fetchSiteConfig()
       ElMessage.success('全局参数保存成功')
     } catch (error) {
       console.error('保存站点配置失败:', error)
@@ -756,6 +873,14 @@ onUnmounted(() => {
 .switch-desc {
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.maintenance-time-panel {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 8px;
+  background-color: var(--el-color-danger-light-9);
+  border: 1px dashed var(--el-color-danger-light-5);
 }
 
 .media-uploader-wrapper {

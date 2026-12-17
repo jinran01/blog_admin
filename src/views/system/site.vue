@@ -343,7 +343,12 @@
                 <span class="switch-desc">关闭后前台门户将阻断访问，进入系统维护页面</span>
               </div>
               <el-form-item prop="siteStatus" label-width="0" class="switch-form-item">
-                <el-switch v-model="configForm.siteStatus" active-value="1" inactive-value="0" />
+                <el-switch
+                  v-model="configForm.siteStatus"
+                  active-value="1"
+                  inactive-value="0"
+                  @change="handleSiteStatusChange"
+                />
               </el-form-item>
             </div>
 
@@ -357,6 +362,7 @@
                   placeholder="留空则保存时自动记录当前时间"
                   clearable
                   style="width: 100%"
+                  @change="handleStartTimeChange"
                 />
               </el-form-item>
 
@@ -519,6 +525,18 @@ const logoPreviewUrl = computed(() => getAbsoluteUrl(configForm.siteLogo))
 const bannerPreviewUrl = computed(() => getAbsoluteUrl(configForm.homeBackgroundImage))
 const messageBannerPreviewUrl = computed(() => getAbsoluteUrl(configForm.messageBackgroundImage))
 
+const handleSiteStatusChange = (val) => {
+  if (val === '1') {
+    configFormRef.value?.clearValidate('maintenanceEndTime')
+  }
+}
+
+const handleStartTimeChange = () => {
+  if (configForm.maintenanceEndTime) {
+    configFormRef.value?.validateField('maintenanceEndTime')
+  }
+}
+
 const validateMaintenanceEndTime = (rule, value, callback) => {
   if (
     configForm.siteStatus === '0' &&
@@ -635,18 +653,35 @@ const handleMessageBannerUpload = async (options) => {
 
 // ================== 数据加载与更新 ==================
 
-const fetchSiteConfig = async () => {
-  loading.value = true
+const fetchSiteConfig = async ({ silent = false } = {}) => {
+  if (!silent) {
+    loading.value = true
+  }
   try {
     const res = await getConfig()
     if (res) {
-      Object.assign(configForm, res)
+      Object.assign(configForm, res, {
+        messageBackgroundImage: res.messageBackgroundImage ?? '',
+        maintenanceStartTime: res.maintenanceStartTime ?? '',
+        maintenanceEndTime: res.maintenanceEndTime ?? ''
+      })
     }
     initialSnapshot.value = serializeConfig()
   } catch (error) {
     console.error('获取站点配置失败:', error)
   } finally {
-    loading.value = false
+    if (!silent) {
+      loading.value = false
+    }
+  }
+}
+
+const getSavedSiteStatus = () => {
+  if (!initialSnapshot.value) return '1'
+  try {
+    return JSON.parse(initialSnapshot.value)?.siteStatus ?? '1'
+  } catch {
+    return '1'
   }
 }
 
@@ -655,7 +690,8 @@ const submitConfigForm = () => {
   configFormRef.value.validate(async (valid) => {
     if (!valid) return
 
-    if (configForm.siteStatus === '0') {
+    // 仅在从「正常运行」切换为「关闭站点」时弹出高危确认，避免维护期间微调恢复时间反复弹窗
+    if (configForm.siteStatus === '0' && getSavedSiteStatus() !== '0') {
       try {
         await ElMessageBox.confirm(
           `警告：确定要执行「关闭全局网站」操作吗？<br/><br/>
@@ -678,8 +714,10 @@ const submitConfigForm = () => {
     submitLoading.value = true
     try {
       await saveConfig(configForm)
-      // 回拉一次最新配置，确保后端自动生成的维护开始时间或切回正常后清空的字段实时同步
-      await fetchSiteConfig()
+      // 先立即更新本地快照，防止后续静默回拉偶发网络抖动导致页面误判「仍有未保存修改」
+      initialSnapshot.value = serializeConfig()
+      // 静默回拉最新配置，不闪整页 loading 遮罩，同步后端自动补全/清空的维护时间字段
+      await fetchSiteConfig({ silent: true })
       ElMessage.success('全局参数保存成功')
     } catch (error) {
       console.error('保存站点配置失败:', error)
